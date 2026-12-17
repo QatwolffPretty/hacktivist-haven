@@ -12,7 +12,7 @@ export const referencePrices: PriceMap = {
 };
 export function formatPrice(sen: number | undefined) {
   if (sen === undefined) return '—';
-  return new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', currencyDisplay: 'narrowSymbol', minimumFractionDigits: sen % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(sen);
+  return new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', currencyDisplay: 'narrowSymbol', minimumFractionDigits: sen % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(sen / 100);
 }
 export function enquiry(subject: string) {
   return 'mailto:kitten@nexaris.my?subject=' + encodeURIComponent('Hacktivist Haven — ' + subject);
