@@ -1,13 +1,9 @@
+import 'server-only';
 
-import { createServerClient } from "@supabase/ssr";
-import type { CookieOptions } from "@supabase/ssr";
-import { cookies } from "next/headers";
-
-type CookieToSet = {
-  name: string;
-  value: string;
-  options?: CookieOptions;
-};
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+import type { Database } from './database.types';
+import { authConfig } from '@/lib/auth/config';
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -18,29 +14,35 @@ export async function createClient() {
 
   if (!url || !key) {
     throw new Error(
-      "Supabase public configuration is missing"
+      'Supabase public configuration is missing'
     );
   }
 
-  return createServerClient(url, key, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
+  const config = authConfig();
 
-      setAll(cookiesToSet: CookieToSet[]) {
+  return createServerClient<Database>(url, key, {
+    cookieOptions: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config?.cookieSecure ??
+        process.env.NODE_ENV === 'production',
+      path: '/',
+    },
+
+    cookies: {
+      getAll: () => cookieStore.getAll(),
+
+      setAll(cookiesToSet) {
         try {
-          cookiesToSet.forEach((cookie) => {
-            cookieStore.set(
-              cookie.name,
-              cookie.value,
-              cookie.options
-            );
-          });
+          for (
+            const { name, value, options }
+            of cookiesToSet
+          ) {
+            cookieStore.set(name, value, options);
+          }
         } catch {
-          // Server Components may not write cookies.
-          // Session refresh handling is required
-          // before authenticated routes launch.
+          // Session cookies are refreshed through
+          // the application proxy.
         }
       },
     },
