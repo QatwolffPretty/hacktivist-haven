@@ -12,6 +12,34 @@ export type Database = {
   }
   public: {
     Tables: {
+            catalogue_price_audit: {
+        Row: {
+          id: string
+          actor_id: string
+          plan_id: string
+          old_price_sen: number
+          new_price_sen: number
+          changed_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          actor_id: string
+          plan_id: string
+          old_price_sen: number
+          new_price_sen: number
+          changed_at?: string
+        }
+        Update: {
+          id?: string
+          actor_id?: string
+          plan_id?: string
+          old_price_sen?: number
+          new_price_sen?: number
+          changed_at?: string
+        }
+        Relationships: []
+      }
       membership_plans: {
         Row: {
           active: boolean
