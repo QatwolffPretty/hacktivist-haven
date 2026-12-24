@@ -1,70 +1,73 @@
 name: HH isolated Supabase QA
+
 on:
   push:
     branches: [hh/phase2-auth-qa]
-    paths: ['.github/workflows/phase2-local-qa.yml', 'supabase/migrations/**']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'supabase/migrations/**'
+      - 'package*.json'
+      - '.github/workflows/phase2-local-qa.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   isolated-auth:
+    if: github.ref == 'refs/heads/hh/phase2-auth-qa'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Run isolated database and Auth
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Build and embedded database tests
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm run lint
+          npm run test:unit
+          npm run test:schema
+          npm run build
+
+      - name: Real local Supabase Auth and API tests
         shell: bash
-        env:
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
         run: |
           set -euo pipefail
+
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
-          npm ci --ignore-scripts
-          npx --yes supabase@3.7.0 init
-          trap 'npx --yes supabase@3.7.0 stop >/dev/null 2>&1 || true' EXIT
-          npx --yes supabase@3.7.0 start --runtime docker --eager -x realtime,storage,functions,studio,analytics,pooler > /tmp/hh-ci-start.log 2>&1 || { echo 'Local stack failed to start; inspect locally without printing credentials.'; exit 1; }
-          npx --yes supabase@3.7.0 status --env --output-format text > /tmp/hh-ci.env
-          chmod 600 /tmp/hh-ci.env
-          node --env-file=/tmp/hh-ci.env --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import { randomUUID } from 'node:crypto';
-          import { createClient } from '@supabase/supabase-js';
-          const url = process.env.API_URL;
-          assert(['127.0.0.1','localhost','[::1]'].includes(new URL(url).hostname), 'Loopback stack only');
-          const publicKey = process.env.PUBLISHABLE_KEY || process.env.ANON_KEY;
-          const adminKey = process.env.SECRET_KEY || process.env.SERVICE_ROLE_KEY;
-          assert(publicKey && adminKey, 'Local keys must be available');
-          const client = (key) => createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-          const admin = client(adminKey);
-          const anon = client(publicKey);
-          const must = ({data,error}, label) => { assert(!error, label + ': ' + (error?.code || error?.name || 'failed')); return data; };
-          assert((await anon.from('profiles').select('id')).error, 'Anonymous profile access denied');
-          assert.equal(must(await anon.from('membership_plans').select('id'), 'anonymous plans').length, 0);
-          const users = [];
-          for (const role of ['SUPER_ADMIN','ADMIN','INSTRUCTOR','STUDENT','GUARDIAN']) {
-            const email = 'qa-' + randomUUID() + '@example.test';
-            const password = 'HH-DISPOSABLE-' + randomUUID();
-            const { user } = must(await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{role:'SUPER_ADMIN'}}), 'create test user');
-            const assigned = must(await admin.from('user_roles').select('role').eq('user_id',user.id), 'signup role');
-            assert.deepEqual(assigned.map(x=>x.role), ['STUDENT'], 'Metadata must not elevate role');
-            if (role !== 'STUDENT') {
-              must(await admin.from('user_roles').delete().eq('user_id',user.id), 'local test role reset');
-              must(await admin.from('user_roles').insert({user_id:user.id,role}), 'local test role seed');
-            }
-            const session = client(publicKey);
-            must(await session.auth.signInWithPassword({email,password}), 'login '+role);
-            assert.equal(must(await session.auth.getUser(), 'validated user').user.id, user.id);
-            assert.deepEqual(must(await session.from('user_roles').select('role'), 'own roles').map(x=>x.role), [role]);
-            users.push({role,id:user.id,session});
+
+          umask 077
+          envfile="$(mktemp)"
+          logfile="$(mktemp)"
+
+          cli() {
+            npx --yes supabase@3.7.0 "$@"
           }
-          for (const {role,id,session} of users) {
-            assert.deepEqual(must(await session.from('profiles').select('id'), 'own profile').map(x=>x.id), [id]);
-            assert.equal(must(await session.from('profiles').select('id').eq('id',users.find(x=>x.id!==id).id), 'cross-profile read').length,0);
-            assert((await session.from('user_roles').insert({user_id:id,role:role==='SUPER_ADMIN'?'ADMIN':'SUPER_ADMIN'})).error, 'role writes denied');
-            assert((await session.from('profiles').update({account_status:'DISABLED'}).eq('id',id)).error, 'status writes denied');
-            assert((await session.from('membership_plans').update({active:true})).error, 'price writes denied');
-            must(await session.auth.signOut(), 'logout '+role);
+
+          cleanup() {
+            cli stop --no-backup >/dev/null 2>&1 || true
+            rm -f "$envfile" "$logfile"
           }
-          console.log('PASS: real local Auth login and logout for five roles; metadata spoofing, anonymous/cross-user reads, role/status/catalogue write denial.');
-          JS
-          rm -f /tmp/hh-ci.env /tmp/hh-ci-start.log
+
+          trap cleanup EXIT
+
+          cli init
+
+          cli start >"$logfile" 2>&1 || {
+            echo "Local stack failed to start; no hosted database used."
+            exit 1
+          }
+
+          cli status --output env >"$envfile"
+
+          HH_DISPOSABLE_QA=true node --env-file="$envfile" tests/real-supabase-qa.mjs
