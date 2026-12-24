@@ -144,3 +144,79 @@
 .account-details > div:last-child {
   border: 0;
 }
+/* Authorised management workspace */
+
+.admin-price-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.admin-price-grid .admin-current-price {
+  font: 600 32px/1.2 var(--mono);
+  color: var(--text);
+  margin: 12px 0;
+}
+
+.admin-price-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.admin-price-form button {
+  justify-content: center;
+  cursor: pointer;
+}
+
+.admin-price-form button:disabled {
+  opacity: 0.6;
+}
+
+.admin-table-wrap {
+  margin-top: 24px;
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-table th {
+  font: 11px var(--mono);
+  color: var(--muted);
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.admin-table td small {
+  display: block;
+  font: 11px var(--mono);
+  color: var(--muted);
+  margin-top: 5px;
+}
+
+.admin-table td {
+  min-width: 90px;
+}
+
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  font: 12px var(--mono);
+}
