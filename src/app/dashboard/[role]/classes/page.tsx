@@ -6,17 +6,24 @@ import { readAccount } from '@/lib/auth/account';
 import { hasRoute } from '@/lib/auth/policy';
 import { isAdminRoute } from '@/lib/admin/policy';
 import { onboardingEnabled } from '@/lib/onboarding/config';
-import { learningEnabled } from '@/lib/learning/config';
+import { classManagementEnabled, learningEnabled } from '@/lib/learning/config';
 import { learningRoute } from '@/lib/learning/policy';
 import { createClient } from '@/lib/supabase/server';
 import { ClassCalendar } from '@/components/class-calendar';
-import { calendarPeriod } from '@/lib/learning/calendar';
+import { calendarPeriod, validDay } from '@/lib/learning/calendar';
 import { createClass, createSession, assignCohortTutor } from './actions';
+import { ClassRosters, EditClassForm, EditSessionForm, managementUrl } from './management';
+import { parseUuid } from '@/lib/admin/policy';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Classes and sessions', robots: { index: false, follow: false } };
 const notices: Record<string, string> = {
   'class-saved': 'Class created.', 'tutor-assigned':'Tutor assigned successfully.', 'session-saved': 'Session scheduled.',
+  'class-edited':'Class updated.', 'session-edited':'Session updated.', 'session-cancelled':'Session cancelled. History retained.',
+  'conflict':'This record has changed. Refresh and try again.',
+  'learner-approved':'Email approved. Share the registration link privately; no email was sent. Assign the group after the learner claims access.',
+  'placement-saved':'Student group saved. No paid enrolment or entitlement granted.',
+  'duplicate':'An approval already exists. Check approval history.',
   invalid: 'Check your class or session details.', failed: 'Unable to save. Check the details or try again.',
 };
 const malaysia = new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' });
@@ -24,7 +31,7 @@ const displayDate = (value: string) => malaysia.format(new Date(value));
 
 export default async function ClassesPage({ params, searchParams }: {
   params: Promise<{role: string}>;
-  searchParams: Promise<{notice?: string; page?: string; view?: string; date?: string; day?: string}>;
+  searchParams: Promise<{notice?: string; page?: string; view?: string; date?: string; day?: string; editClass?:string; editSession?:string; learners?:string}>;
 }) {
   const {role} = await params;
   if (!learningEnabled() || !(learningRoute(role) || (onboardingEnabled() && role==='student'))) notFound();
@@ -32,27 +39,36 @@ export default async function ClassesPage({ params, searchParams }: {
   if (result.status === 'signed-out') redirect('/login');
   if (result.status !== 'active' || !hasRoute(result.account.roles, role)) notFound();
   const admin = isAdminRoute(role);
+  const manage=role==='super-admin'&&classManagementEnabled();
   const query = await searchParams;
   const notice = typeof query.notice === 'string' && Object.hasOwn(notices, query.notice) ? notices[query.notice] : null;
   const page = typeof query.page === 'string' && /^\d{1,4}$/.test(query.page) ? Math.max(1, Number(query.page)) : 1;
   const base = '/dashboard/' + role + '/classes';
   const client = await createClient();
   const period = calendarPeriod(query.view,query.date);
+  const now=period.now;
+  const learnerPage=typeof query.learners==='string'&&/^\d{1,4}$/.test(query.learners)?Math.max(1,Number(query.learners)):1;
+  const day=validDay(query.day)&&period.days.includes(validDay(query.day)!)?validDay(query.day)!:undefined;
+  const ctx={base,period,page,learnerPage,day,now};
+  const editClassId=manage?parseUuid(query.editClass):null;
+  const editSessionId=manage?parseUuid(query.editSession):null;
+  const editClassRow=editClassId?await client.from('classes').select('id,title,programme_slug,instructor_id,capacity,cohort_code,preferred_window,revision').eq('id',editClassId).maybeSingle():null;
+  const editSessionRow=editSessionId?await client.from('sessions').select('id,class_id,title,starts_at,ends_at,revision,cancelled_at').eq('id',editSessionId).maybeSingle():null;
   // Independently query the requested calendar period, not the paginated class list.
   // The cookie-bound client and existing sessions/classes RLS remain authoritative.
   const calendarResponse = await client.from('sessions').select('id,class_id,title,starts_at,ends_at')
-    .lt('starts_at',period.endInstant).gt('ends_at',period.startInstant).order('starts_at').order('id').limit(251);
+    .is('cancelled_at',null).lt('starts_at',period.endInstant).gt('ends_at',period.startInstant).order('starts_at').order('id').limit(251);
   const calendarRows=(calendarResponse.data??[]).slice(0,250);
   const calendarIds=[...new Set(calendarRows.map(s=>s.class_id))];
   const calendarClasses=calendarIds.length?await client.from('classes').select('id,title,programme_slug,cohort_code').in('id',calendarIds):{data:[],error:null};
   const calendarNames=new Map((calendarClasses.data??[]).map(c=>[c.id,c]));
   const calendarSessions=calendarRows.flatMap(s=>{const c=calendarNames.get(s.class_id);return c?[{...s,classTitle:c.title,classLabel:c.cohort_code?'Class '+c.cohort_code:c.title,programme:c.programme_slug}]:[];});
-  const classesResponse = await client.from('classes').select('id,title,programme_slug,instructor_id,capacity,cohort_code,preferred_window').order('created_at', {ascending:false}).order('id').range((page-1)*25, page*25);
+  const classesResponse = await client.from('classes').select('id,title,programme_slug,instructor_id,capacity,cohort_code,preferred_window,revision').order('created_at', {ascending:false}).order('id').range((page-1)*25, page*25);
   const classes = (classesResponse.data ?? []).slice(0,25);
   const more = (classesResponse.data?.length ?? 0) > 25;
   const ids = classes.map(c => c.id);
   const sessionsResponse = ids.length
-    ? await client.from('sessions').select('id,class_id,title,starts_at,ends_at').in('class_id', ids).order('starts_at').order('id').limit(251)
+    ? await client.from('sessions').select('id,class_id,title,starts_at,ends_at,revision,cancelled_at').in('class_id', ids).order('starts_at').order('id').limit(251)
     : { data: [], error: null };
   const sessions = (sessionsResponse.data ?? []).slice(0,250);
   const programsResponse = admin ? await client.from('programmes').select('slug,name').order('slug') : { data:[], error:null };
@@ -69,10 +85,14 @@ export default async function ClassesPage({ params, searchParams }: {
       <p className="eyebrow">{admin ? 'Management workspace' : role==='student' ? 'My enrolled classes' : 'Assigned classes'}</p>
       <h1>Classes &amp; sessions.</h1>
       <p className="lead">Private schedule · Malaysia time (UTC+8)</p>
+      {manage&&onboardingEnabled()&&<Link className="btn secondary" href="#class-roster">STUDENT MANAGEMENT</Link>}
       {notice && <p role="status" className="portal-card">{notice}</p>}
-      <ClassCalendar base={base} period={period} sessions={calendarSessions} selectedValue={query.day} error={!!(calendarResponse.error||calendarClasses.error)} limited={(calendarResponse.data?.length??0)>250} page={page}/>
-      {admin&&!error&&(sessionsResponse.data?.length??0)<=250&&classes.some(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id))&&<section className="portal-card"><h2>Unscheduled cohorts</h2><p>These classes have no dated sessions yet. Schedule a session to display its label inside the calendar date.</p><ul className="learning-sessions">{classes.filter(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id)).map(c=><li key={c.id}><strong>{c.title}</strong><span>{c.preferred_window??'Time to confirm'}</span></li>)}</ul></section>}
+      <ClassCalendar base={base} period={period} sessions={calendarSessions} selectedValue={query.day} error={!!(calendarResponse.error||calendarClasses.error)} limited={(calendarResponse.data?.length??0)>250} page={page} manage={manage} now={now}/>
+      {admin&&!error&&(sessionsResponse.data?.length??0)<=250&&classes.some(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id&&!s.cancelled_at))&&<section className="portal-card"><h2>Unscheduled cohorts</h2><p>These classes have no dated sessions yet. Schedule a session to display its label inside the calendar date.</p><ul className="learning-sessions">{classes.filter(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id&&!s.cancelled_at)).map(c=><li key={c.id}><strong>{c.title}</strong><span>{c.preferred_window??'Time to confirm'}</span></li>)}</ul></section>}
       {error ? <section role="alert" className="portal-card"><h2>Schedule unavailable.</h2><p>Unable to retrieve the database records. <Link href={base}>Try again</Link>.</p></section> : <>
+        {manage&&editClassRow?.data&&<EditClassForm row={editClassRow.data} tutors={options} ctx={ctx}/>}
+        {manage&&editSessionRow?.data&&<EditSessionForm row={editSessionRow.data} ctx={ctx}/>}
+        {manage&&((editClassId&&!editClassRow?.data)||(editSessionId&&!editSessionRow?.data))&&<p role="alert">Selected record unavailable.</p>}
         {admin && <div className="learning-forms">
           <section className="portal-card"><h2>Create class</h2>
             {!options.length ? <p>No active tutor accounts yet. Existing draft cohorts are listed below. Tutors must verify and claim their approved role before assignment.</p> :
@@ -87,13 +107,13 @@ export default async function ClassesPage({ params, searchParams }: {
                 <button className="btn primary" type="submit">CREATE CLASS</button>
               </form>}
           </section>
-          <section className="portal-card"><h2>Schedule session</h2>
+          <section className="portal-card" id="schedule-session"><h2>Schedule session</h2>
             {!classes.length ? <p>Create a class before scheduling a session.</p> : <form className="learning-form" action={createSession}>
               <input type="hidden" name="route" value={role}/>
               <label>Class<select name="classId" required>{classes.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
               <label>Session title<input name="title" required maxLength={120}/></label>
-              <label>Start (MYT)<input name="start" type="datetime-local" required/></label>
-              <label>End (MYT)<input name="end" type="datetime-local" required/></label>
+              <label>Start (MYT)<input name="start" type="datetime-local" required defaultValue={manage&&day?day+'T09:00':undefined}/></label>
+              <label>End (MYT)<input name="end" type="datetime-local" required defaultValue={manage&&day?day+'T10:00':undefined}/></label>
               <button className="btn primary" type="submit">SCHEDULE SESSION</button>
             </form>}
           </section>
@@ -104,7 +124,8 @@ export default async function ClassesPage({ params, searchParams }: {
               <div className="learning-card-heading"><div><p className="eyebrow">{c.programme_slug}</p><h2>{c.title}</h2></div><span>{c.instructor_id?'Assigned':'DRAFT · Unassigned'} · Capacity: {c.capacity??'To be set'}</span></div>
               {c.preferred_window&&<p>Preferred window: {c.preferred_window} (time to confirm)</p>}
               {admin && <p>Tutor: {options.find(p=>p.id===c.instructor_id)?.display_name || c.instructor_id || 'Not assigned'}</p>}
-              {role==='super-admin'&&c.cohort_code&&!c.instructor_id&&<form className="learning-form" action={assignCohortTutor}>
+              {manage&&<Link className="btn secondary" href={managementUrl(ctx,{editClass:c.id})+'#edit-class'}>EDIT CLASS</Link>}
+              {role==='super-admin'&&!manage&&c.cohort_code&&!c.instructor_id&&<form className="learning-form" action={assignCohortTutor}>
                 <input type="hidden" name="route" value={role}/>
                 <input type="hidden" name="classId" value={c.id}/>
                 <label>Assign tutor<select name="instructor" required disabled={!options.length}><option value="">Select verified tutor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name||p.id}</option>)}</select></label>
@@ -112,10 +133,11 @@ export default async function ClassesPage({ params, searchParams }: {
                 <button className="btn primary" disabled={!options.length}>ASSIGN TUTOR</button>
                 {!options.length&&<p>Awaiting tutor account activation.</p>}
               </form>}
-              <ul className="learning-sessions">{sessions.filter(s=>s.class_id===c.id).map(s=><li key={s.id}><strong>{s.title}</strong><span>{displayDate(s.starts_at)} — {displayDate(s.ends_at)}</span></li>)}</ul>
+              <ul className="learning-sessions">{sessions.filter(s=>s.class_id===c.id).map(s=><li key={s.id}><strong>{s.title}{s.cancelled_at?' · CANCELLED':''}</strong><span>{displayDate(s.starts_at)} — {displayDate(s.ends_at)}</span>{manage&&!s.cancelled_at&&+new Date(s.starts_at)>now&&<Link className="btn secondary" href={managementUrl(ctx,{editSession:s.id})+'#edit-session'}>EDIT SESSION</Link>}</li>)}</ul>
               {!sessions.some(s=>s.class_id===c.id) && <p>No sessions listed.</p>}
             </section>)}
           </div>}
+        {manage&&onboardingEnabled()&&<ClassRosters ctx={ctx}/>}
         {(sessionsResponse.data?.length ?? 0) > 250 && <p>Showing the first 250 sessions for this class page.</p>}
         <nav aria-label="Class pages" className="actions">{page > 1 && <Link className="btn secondary" href={base+'?'+new URLSearchParams({page:String(page-1),view:period.view,date:period.anchor}).toString()}>Previous</Link>}<span>Page {page}</span>{more && <Link className="btn secondary" href={base+'?'+new URLSearchParams({page:String(page+1),view:period.view,date:period.anchor}).toString()}>Next</Link>}</nav>
       </>}
