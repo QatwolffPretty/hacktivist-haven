@@ -29,7 +29,7 @@ export function calendarPeriod(viewValue: unknown, dateValue: unknown, now = new
   return {view,anchor,today,days,first,end,startInstant:instant(first),endInstant:instant(end),
     previous:view==='week'?shiftDay(first,-7):prevMonth,next:view==='week'?end:nextMonth};
 }
-export type CalendarSession = {id:string;title:string;classTitle:string;programme:string;starts_at:string;ends_at:string};
+export type CalendarSession = {id:string;title:string;classTitle:string;classLabel?:string;programme:string;starts_at:string;ends_at:string};
 export function sessionsForDay(sessions:CalendarSession[],day:string) {
   const start=instant(day), end=instant(shiftDay(day,1));
   return sessions.filter(s=>+new Date(s.starts_at)<+new Date(end) && +new Date(s.ends_at)>+new Date(start));
