@@ -52,5 +52,20 @@ export async function createSession(form: FormData) {
     });
     saved = !error;
   } catch { /* Generic error. */ }
-  redirect(path + '?notice=' + (saved ? 'session-saved' : 'failed'));
+  redirect(path + '?notice=' + (saved ? 'session-saved&date='+encodeURIComponent(String(form.get('start')).slice(0,10))+'&day='+encodeURIComponent(String(form.get('start')).slice(0,10)) : 'failed'));
+}
+
+export async function assignCohortTutor(form:FormData) {
+  const path=await requireAdmin(form);
+  if(form.get('route')!=='super-admin') notFound();
+  const cohort=parseUuid(form.get('classId')), tutor=parseUuid(form.get('instructor'));
+  const capacity=capacityValue(form.get('capacity'));
+  if(!cohort||!tutor||capacity===null) redirect(path+'?notice=invalid');
+  let saved=false;
+  try {
+    const client=await createClient();
+    const {data,error}=await client.rpc('assign_cohort_tutor',{p_class:cohort,p_tutor:tutor,p_capacity:capacity});
+    saved=!error&&data===true;
+  } catch { /* Generic error */ }
+  redirect(path+'?notice='+(saved?'tutor-assigned':'failed'));
 }
