@@ -12,9 +12,9 @@ function sessionTime(s:CalendarSession) {
   return `${format.format(new Date(s.starts_at))} – ${format.format(new Date(s.ends_at))}`;
 }
 
-export function ClassCalendar({base,period,sessions,selectedValue,error,limited,page}:{
+export function ClassCalendar({base,period,sessions,selectedValue,error,limited,page,manage=false,now}:{
   base:string;period:ReturnType<typeof calendarPeriod>;sessions:CalendarSession[];
-  selectedValue:unknown;error:boolean;limited:boolean;page:number
+  selectedValue:unknown;error:boolean;limited:boolean;page:number;manage?:boolean;now:number
 }) {
   const {days,anchor,today,view,previous,next}=period;
   const requested=validDay(selectedValue);
@@ -47,7 +47,8 @@ export function ClassCalendar({base,period,sessions,selectedValue,error,limited,
       </div>
       <div id="day-agenda" className="hh-calendar-agenda">
         <h3>{dayFmt.format(civil(selected))}</h3>
-        {selectedSessions.length===0?<p>No sessions scheduled for this date.</p>:<ul>{selectedSessions.map(s=><li key={s.id}><div><strong>{s.title}</strong><span>{s.classTitle} · {s.programme}</span></div><span>{sessionTime(s)}</span></li>)}</ul>}
+        {manage&&<Link className="btn secondary" href={url(view,anchor,selected)+'#schedule-session'}>ADD SESSION ON THIS DATE</Link>}
+        {selectedSessions.length===0?<p>No sessions scheduled for this date.</p>:<ul>{selectedSessions.map(s=><li key={s.id}><div><strong>{s.title}</strong><span>{s.classTitle} · {s.programme}</span></div><span>{sessionTime(s)}</span>{manage&&+new Date(s.starts_at)>now&&<Link className="btn secondary" href={url(view,anchor,selected)+'&editSession='+encodeURIComponent(s.id)+'#edit-session'}>EDIT SESSION</Link>}</li>)}</ul>}
       </div>
     </>}
   </section>;
