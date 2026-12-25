@@ -5,3 +5,12 @@
 The migration expects an empty, isolated HH database. It intentionally fails on conflicting existing objects; it does not backfill old accounts. No hosted migration was applied. When HH dev is active: inspect schema and migration history first; reconcile any previous manually-run SQL; review and apply migration in isolated QA; test real Supabase Auth, RLS through API for all roles, assess advisors, generate TypeScript DB types, then enable the catalogue if approved. Never target KD HerStacks or The GulungGulung.
 
 Local embedded PostgreSQL tests use a synthetic auth.users table and auth.uid function, not actual Supabase Auth. The package is a development test dependency only, not a second application database.
+
+## Batch 8A
+`20261224165848_learning_classes_sessions.sql` depends on identity and administrator catalogue migrations. Created using Supabase CLI 3.7.0. Adds private classes and sessions with explicit grants/RLS, no seeds. Validate on disposable local DB only; real Data API verification and hosted migration history reconciliation remain release gates.
+
+## Batch 8B
+`20261224175150_approved_onboarding_and_enrolments.sql` generated with CLI 3.7.0, depends on all prior migrations. Adds learning_invitations, learner_admissions, enrolments and manual_enrolment_allowed (default false). No production data migration, no seeds. Actual Supabase API and remote migration history remain unverified; do not apply to hosted database.
+
+## Batch 8C
+\`20261225030222_attendance_and_learning_progress.sql\` generated with CLI 3.7.0, depends on Batch 8B and earlier migrations. Adds composite session/class FK target, attendance and append-only attendance audit, progress revisions, a security-invoker latest view, and staff-authorized roster and recording RPCs. All new data tables enable RLS, authenticated has SELECT only; RPCs perform role/ownership and revision checks. No real data or seed inserts. Run in disposable QA first.
