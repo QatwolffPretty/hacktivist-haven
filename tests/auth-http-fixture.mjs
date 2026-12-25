@@ -1,0 +1,233 @@
+// LOCAL QA ONLY: synthetic HTTP provider exercising the real SDK/SSR integration.
+// This is not Supabase Auth, PostgREST, or an application runtime.
+import http from 'node:http';
+import { createHmac, createHash, randomUUID } from 'node:crypto';
+
+const password = 'Qa-fixture-password!1';
+const updatedPassword = 'Qa-new-fixture-pass!2';
+const roles = [
+  ['student', ['STUDENT']], ['admin', ['ADMIN']], ['superadmin',['SUPER_ADMIN']],
+  ['tutor', ['INSTRUCTOR']], ['guardian',['GUARDIAN']], ['multi',['STUDENT','GUARDIAN']],
+  ['suspended',['STUDENT']], ['unconfirmed',['STUDENT']], ['norole',[]], ['refresh',['STUDENT']], ['tutor2',['INSTRUCTOR']], ['onboard',['STUDENT']], ['otherlearner',['STUDENT']], ['newtutor',['STUDENT']], ['tracklearner',['STUDENT']], ['tracktutor',['INSTRUCTOR']],
+];
+const users = new Map(roles.map(([name, assigned], i) => {
+  const id = '00000000-0000-4000-8000-' + String(i+1).padStart(12,'0');
+  return [name + '@example.test', { id, name, email: name+'@example.test', password, assigned, confirmed: name !== 'unconfirmed', status: name === 'suspended' ? 'SUSPENDED' : 'ACTIVE' }];
+}));
+const programmes = [{slug:'adult',name:'Adult',active:true},{slug:'student',name:'IT Student',active:true},{slug:'kids',name:'Kids',active:true}];
+const plans = programmes.flatMap((p,i)=>['MONTHLY','TRIAL'].map((kind,j)=>({
+  id:'10000000-0000-4000-8000-'+String(i*2+j+1).padStart(12,'0'), programme_slug:p.slug, kind, active:true,
+  price_sen:[[19900,5000],[12900,2900],[9900,2000]][i][j],
+})));
+const audit = [];
+const learningClasses = [], learningSessions = [], invitations = [], admissions = [], enrolments = [];
+const attendanceRows=[], attendanceAudits=[], progressRows=[];
+function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
+function profile(u){return {id:u.id,display_name:'QA '+u.name,account_status:u.status,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z'};}
+const sessions = new Map(), refreshes = new Map(), recoveries = new Map(), codes = new Map(), stats = { refresh: 0, password: 0 };
+const secret = 'fixture-only-hmac-secret-not-real-credential';
+const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
+function userJSON(u) { return { id:u.id, aud:'authenticated', role:'authenticated', email:u.email, is_anonymous:false, email_confirmed_at:u.confirmed ? '2026-01-01T00:00:00Z' : null, confirmed_at:u.confirmed ? '2026-01-01T00:00:00Z' : null, created_at:'2026-01-01T00:00:00Z', updated_at:'2026-01-01T00:00:00Z', app_metadata:{provider:'email',providers:['email']}, user_metadata:{role:'SUPER_ADMIN'}, identities:[] }; }
+function makeSession(u, sessionId=randomUUID(), short=false) {
+  const now = Math.floor(Date.now()/1000), exp = now + (short ? 20 : 3600);
+  const jwt = encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub:u.id,aud:'authenticated',role:'authenticated',exp,iat:now,session_id:sessionId,email:u.email});
+  const token=jwt+'.'+createHmac('sha256',secret).update(jwt).digest('base64url');
+  const refresh=randomUUID();
+  const item={u,sessionId,exp,refresh};
+  sessions.set(token,item); refreshes.set(refresh,item);
+  return {access_token:token,token_type:'bearer',expires_in:exp-now,expires_at:exp,refresh_token:refresh,user:userJSON(u)};
+}
+function session(req) { const token=req.headers.authorization?.replace(/^Bearer /,''); const s=sessions.get(token); return s && s.exp > Date.now()/1000 ? s : null; }
+function json(res, code, data) { res.writeHead(code, {'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
+async function body(req) { let b=''; for await(const chunk of req)b+=chunk;return b?JSON.parse(b):{}; }
+function fail(res,code=400) { json(res,code,{code:'invalid_credentials',message:'Synthetic QA rejection'}); }
+function generateCode(email, challenge, type) {
+  const code=randomUUID(); codes.set(code,{email,challenge,type}); return code;
+}
+const server=http.createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://127.0.0.1:54329');
+  const path=url.pathname;
+  try {
+    if(path==='/qa/seed-tracking'&&req.method==='POST'){
+      const learner=users.get('tracklearner@example.test'),tutor=users.get('tracktutor@example.test');
+      const c={id:randomUUID(),title:'QA tracking cohort',programme_slug:'adult',instructor_id:tutor.id,capacity:2,manual_enrolment_allowed:true};
+      learningClasses.push(c);admissions.push({student_id:learner.id,invitation_id:randomUUID()});
+      enrolments.push({id:randomUUID(),class_id:c.id,student_id:learner.id,seat_no:1,created_at:new Date(Date.now()-3*86400000).toISOString()});
+      learningSessions.push({id:randomUUID(),class_id:c.id,title:'QA past lesson',starts_at:new Date(Date.now()-2*86400000).toISOString(),ends_at:new Date(Date.now()-86400000).toISOString()});
+      return json(res,200,{classId:c.id});
+    }
+    if (path==='/qa/health') return json(res,200,{ready:true});
+    if (path==='/qa/stats') return json(res,200,stats);
+    if (path==='/qa/code') { const entry=recoveries.get(url.searchParams.get('email')); return entry ? json(res,200,{code:entry}) : fail(res,404); }
+    if (path==='/auth/v1/token'&&req.method==='POST') {
+      const data=await body(req); const grant=url.searchParams.get('grant_type');
+      if(grant==='password'){
+        stats.password++;
+        const u=users.get(data.email); if (!u || u.password!==data.password) return fail(res);
+        return json(res,200,makeSession(u,undefined,u.name==='refresh'));
+      }
+      if(grant==='refresh_token'){
+        const old=refreshes.get(data.refresh_token);if(!old) return fail(res);
+        refreshes.delete(data.refresh_token);stats.refresh++;
+        return json(res,200,makeSession(old.u,old.sessionId));
+      }
+      if(grant==='pkce'){
+        const entry=codes.get(data.auth_code);if(!entry) return fail(res);
+        if(createHash('sha256').update(data.code_verifier||'').digest('base64url')!==entry.challenge) return fail(res);
+        codes.delete(data.auth_code); const u=users.get(entry.email);if(!u)return fail(res);
+        u.confirmed=true; return json(res,200,makeSession(u));
+      }
+      return fail(res);
+    }
+    if(path==='/auth/v1/signup'&&req.method==='POST'){
+      const data=await body(req);
+      if (users.has(data.email)) return json(res,200,userJSON(users.get(data.email)));
+      const u={id:randomUUID(),name:'new learner',email:data.email,password:data.password,assigned:['STUDENT'],confirmed:false,status:'ACTIVE'};
+      users.set(u.email,u); recoveries.set(u.email,generateCode(u.email,data.code_challenge,'signup'));
+      return json(res,200,userJSON(u));
+    }
+    if(path==='/auth/v1/recover'&&req.method==='POST'){
+      const data=await body(req);
+      if(users.has(data.email)) recoveries.set(data.email,generateCode(data.email,data.code_challenge,'recovery'));
+      return json(res,200,{});
+    }
+    if(path==='/auth/v1/user'){
+      const s=session(req);if(!s)return fail(res,401);
+      if(req.method==='PUT') {const data=await body(req);if(data.password!==updatedPassword)return fail(res);s.u.password=data.password;}
+      return json(res,200,userJSON(s.u));
+    }
+    if(path==='/auth/v1/.well-known/jwks.json')return json(res,200,{keys:[]});
+    if(path==='/auth/v1/logout'&&req.method==='POST'){
+      const s=session(req);if(!s)return fail(res,401);
+      for(const [token,item] of sessions)if(item.sessionId===s.sessionId||url.searchParams.get('scope')==='global'&&item.u.id===s.u.id){sessions.delete(token);refreshes.delete(item.refresh);}
+      res.writeHead(204);return res.end();
+    }
+    if(path==='/rest/v1/profiles'||path==='/rest/v1/user_roles'){
+      const s=session(req);if(!s)return fail(res,401);
+      if(path.endsWith('profiles')){
+        const id=url.searchParams.get('id');
+        if(id==='eq.'+s.u.id)return json(res,200,[profile(s.u)]);
+        if(admin(s)&&!id)return json(res,200,[...users.values()].map(profile));
+        if(admin(s)&&id?.startsWith('in.')) { const ids=id.slice(4,-1).split(','); return json(res,200,[...users.values()].filter(u=>ids.includes(u.id)&&u.status==='ACTIVE').map(profile)); }
+        return json(res,200,[]);
+      }
+      const target=url.searchParams.get('user_id');
+      if(admin(s)&&url.searchParams.get('role')==='eq.INSTRUCTOR') return json(res,200,[...users.values()].filter(u=>u.assigned.includes('INSTRUCTOR')).map(u=>({user_id:u.id,role:'INSTRUCTOR'})));
+      if(target==='eq.'+s.u.id&&s.u.status==='ACTIVE')return json(res,200,s.u.assigned.map(role=>({role,user_id:s.u.id})));
+      if(admin(s)&&target?.startsWith('in.')){
+        const ids=target.slice(4,-1).split(',');
+        return json(res,200,[...users.values()].filter(u=>ids.includes(u.id)).flatMap(u=>u.assigned.map(role=>({user_id:u.id,role}))));
+      }
+      return json(res,200,[]);
+    }
+    if(['/rest/v1/attendance','/rest/v1/attendance_audit','/rest/v1/latest_learning_progress'].includes(path)||['/rest/v1/rpc/learning_roster','/rest/v1/rpc/record_attendance','/rest/v1/rpc/record_learning_progress'].includes(path)){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const manages=c=>admin(s)||learningClasses.some(x=>x.id===c&&x.instructor_id===s.u.id&&s.u.assigned.includes('INSTRUCTOR'));
+      const own=r=>r.student_id===s.u.id&&s.u.assigned.includes('STUDENT')&&admissions.some(a=>a.student_id===s.u.id);
+      const filter=r=>['class_id','student_id'].every(k=>!url.searchParams.has(k)||url.searchParams.get(k)==='eq.'+r[k]);
+      if(req.method==='GET'){
+        const data=path.endsWith('/attendance_audit')?attendanceAudits.filter(r=>manages(r.class_id)):path.endsWith('/attendance')?attendanceRows.filter(r=>manages(r.class_id)||own(r)):progressRows.filter(r=>manages(r.class_id)||own(r));
+        return json(res,200,data.filter(filter));
+      }
+      if(req.method!=='POST')return fail(res,403);
+      const d=await body(req);
+      if(path.endsWith('/learning_roster'))return json(res,200,manages(d.p_class)?enrolments.filter(e=>e.class_id===d.p_class).map(e=>({student_id:e.student_id,display_name:profile([...users.values()].find(u=>u.id===e.student_id)).display_name,enrolled_at:e.created_at})):[]);
+      const isAttendance=path.endsWith('/record_attendance'), lesson=learningSessions.find(x=>x.id===d.p_session), c=isAttendance?lesson?.class_id:d.p_class;
+      if(!c||!manages(c)||!enrolments.some(e=>e.class_id===c&&e.student_id===d.p_student))return json(res,200,'denied');
+      const stamp=new Date().toISOString();
+      if(isAttendance){
+        if(new Date(lesson.starts_at)>new Date())return json(res,200,'denied');
+        const old=attendanceRows.find(x=>x.session_id===d.p_session&&x.student_id===d.p_student);
+        if((old?.revision??0)!==d.p_expected)return json(res,200,'stale');
+        if(old?.status===d.p_status)return json(res,200,'unchanged');
+        if(old&&!d.p_reason.trim())return json(res,200,'reason-required');
+        const record={id:old?.id??randomUUID(),session_id:d.p_session,class_id:c,student_id:d.p_student,status:d.p_status,revision:d.p_expected+1,updated_at:stamp};
+        attendanceAudits.unshift({id:randomUUID(),attendance_id:record.id,class_id:c,actor_id:s.u.id,old_status:old?.status??null,new_status:record.status,revision:record.revision,reason:d.p_reason,changed_at:stamp});
+        if(old)Object.assign(old,record);else attendanceRows.push(record);
+      }else{
+        const old=progressRows.find(x=>x.class_id===c&&x.student_id===d.p_student);
+        if((old?.revision??0)!==d.p_expected)return json(res,200,'stale');
+        if(old?.progress_percent===d.p_percent&&old?.feedback===d.p_feedback)return json(res,200,'unchanged');
+        const record={id:randomUUID(),class_id:c,student_id:d.p_student,progress_percent:d.p_percent,feedback:d.p_feedback,revision:d.p_expected+1,recorded_at:stamp};
+        if(old)Object.assign(old,record);else progressRows.push(record);
+      }
+      return json(res,200,'saved');
+    }
+    if(path==='/rest/v1/learning_invitations'||path==='/rest/v1/learner_admissions'||path==='/rest/v1/enrolments'||path.startsWith('/rest/v1/rpc/')){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const root=s.u.assigned.includes('SUPER_ADMIN');
+      if(path.endsWith('/learning_invitations')){
+        if(!root)return fail(res,403);
+        if(req.method==='POST'){
+          const d=await body(req);
+          if(!['STUDENT','INSTRUCTOR'].includes(d.invited_role)||invitations.some(i=>i.email===d.email&&i.invited_role===d.invited_role&&!i.claimed_at&&!i.revoked_at))return fail(res);
+          invitations.push({id:randomUUID(),...d,created_at:new Date().toISOString(),expires_at:new Date(Date.now()+7*86400000).toISOString(),claimed_at:null,revoked_at:null,created_by:s.u.id});
+          res.writeHead(201);return res.end();
+        }
+        return json(res,200,invitations);
+      }
+      if(path.endsWith('/rpc/claim_learning_invitation')){
+        const d=await body(req);const i=invitations.find(i=>i.email===s.u.email&&i.invited_role===d.p_role&&!i.claimed_at&&!i.revoked_at&&new Date(i.expires_at)>new Date());
+        if(!i)return json(res,200,false);
+        i.claimed_at=new Date().toISOString();i.claimed_by=s.u.id;
+        if(!s.u.assigned.includes(d.p_role))s.u.assigned.push(d.p_role);
+        if(d.p_role==='STUDENT'&&!admissions.some(a=>a.student_id===s.u.id))admissions.push({student_id:s.u.id,invitation_id:i.id,admitted_at:i.claimed_at});
+        return json(res,200,true);
+      }
+      if(path.endsWith('/rpc/revoke_learning_invitation')){
+        const d=await body(req);const i=root&&invitations.find(i=>i.id===d.p_id&&!i.claimed_at&&!i.revoked_at);
+        if(!i)return json(res,200,false);i.revoked_at=new Date().toISOString();return json(res,200,true);
+      }
+      if(path.endsWith('/learner_admissions'))return json(res,200,admin(s)?admissions:admissions.filter(a=>a.student_id===s.u.id));
+      if(path.endsWith('/enrolments')){
+        if(req.method==='POST'){
+          if(!admin(s))return fail(res,403);
+          const d=await body(req);const c=learningClasses.find(c=>c.id===d.class_id&&c.manual_enrolment_allowed&&c.programme_slug==='adult');
+          if(!c||!admissions.some(a=>a.student_id===d.student_id)||enrolments.filter(e=>e.class_id===d.class_id).length>=c.capacity||enrolments.some(e=>e.class_id===d.class_id&&e.student_id===d.student_id))return fail(res);
+          enrolments.push({id:randomUUID(),...d,seat_no:enrolments.filter(e=>e.class_id===d.class_id).length+1,created_at:new Date().toISOString(),created_by:s.u.id});
+          res.writeHead(201);return res.end();
+        }
+        return json(res,200,admin(s)?enrolments:enrolments.filter(e=>e.student_id===s.u.id||learningClasses.some(c=>c.id===e.class_id&&c.instructor_id===s.u.id)));
+      }
+      return fail(res,404);
+    }
+    if(path==='/rest/v1/classes'||path==='/rest/v1/sessions'){
+      const s=session(req); if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const isClass=path.endsWith('classes');
+      const accessible=admin(s)?learningClasses:learningClasses.filter(c=>(s.u.assigned.includes('INSTRUCTOR')&&c.instructor_id===s.u.id)||(s.u.assigned.includes('STUDENT')&&enrolments.some(e=>e.class_id===c.id&&e.student_id===s.u.id)));
+      const visible=url.searchParams.get('manual_enrolment_allowed')==='eq.true'?accessible.filter(c=>c.manual_enrolment_allowed):accessible;
+      if(req.method==='POST'){
+        if(!admin(s))return fail(res,403);
+        const data=await body(req);
+        if(isClass){
+          const u=[...users.values()].find(u=>u.id===data.instructor_id);
+          if(!u||!u.assigned.includes('INSTRUCTOR')||!u.confirmed||u.status!=='ACTIVE')return fail(res);
+          learningClasses.push({id:randomUUID(),...data,created_at:new Date().toISOString(),created_by:s.u.id});
+        }else{
+          if(!learningClasses.some(c=>c.id===data.class_id)||data.ends_at<=data.starts_at||learningSessions.some(x=>x.class_id===data.class_id&&x.starts_at===data.starts_at))return fail(res);
+          learningSessions.push({id:randomUUID(),...data,created_at:new Date().toISOString(),created_by:s.u.id});
+        }
+        res.writeHead(201);return res.end();
+      }
+      if(req.method!=='GET')return fail(res,403);
+      return json(res,200,isClass?visible:learningSessions.filter(x=>visible.some(c=>c.id===x.class_id)&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
+    }
+    if(['/rest/v1/membership_plans','/rest/v1/programmes','/rest/v1/catalogue_price_audit'].includes(path)){
+      const s=session(req);if(!admin(s))return fail(res,403);
+      if(path.endsWith('programmes'))return json(res,200,programmes);
+      if(path.endsWith('catalogue_price_audit'))return json(res,200,[...audit].reverse());
+      if(req.method==='PATCH'){
+        const data=await body(req);
+        const plan=plans.find(p=>url.searchParams.get('id')==='eq.'+p.id&&url.searchParams.get('price_sen')==='eq.'+p.price_sen);
+        if(!plan)return json(res,200,[]);
+        if(!Number.isInteger(data.price_sen)||data.price_sen<0)return fail(res);
+        if(plan.price_sen!==data.price_sen) audit.push({id:randomUUID(),actor_id:s.u.id,plan_id:plan.id,old_price_sen:plan.price_sen,new_price_sen:data.price_sen,changed_at:new Date().toISOString()});
+        plan.price_sen=data.price_sen;
+        return json(res,200,[{id:plan.id}]);
+      }
+      return json(res,200,plans);
+    }
+    return fail(res,404);
+  } catch {return fail(res,500);}
+});
+server.listen(54329,'127.0.0.1',()=>console.log('LOCAL synthetic Auth provider ready (no external calls)'));

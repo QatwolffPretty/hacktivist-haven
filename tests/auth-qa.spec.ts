@@ -1,0 +1,327 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const pw = 'Qa-fixture-password!1';
+const newPw = 'Qa-new-fixture-pass!2';
+async function login(page: Page, name: string, password = pw) {
+  await page.goto('/login');
+  await page.getByLabel('Email address').fill(name+'@example.test');
+  await page.getByLabel('Password',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'SIGN IN'}).click();
+}
+test('public direct dashboard URLs require sign-in; arbitrary next ignored', async ({page}) => {
+  await page.goto('/dashboard/admin?next=https://example.invalid');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading',{name:'ACCOUNT LOGIN.'})).toBeVisible();
+  await page.goto('/reset-password');
+  await expect(page).toHaveURL(/\/forgot-password\?notice=link$/);
+});
+for (const [name,route] of [['student','student'],['admin','admin'],['superadmin','super-admin'],['tutor','tutor'],['guardian','guardian']]) {
+  test('verified '+name+' only gets assigned dashboard', async ({page,context}) => {
+    await login(page,name);
+    await expect(page).toHaveURL('/dashboard/'+route);
+    await expect(page.getByText(name+'@example.test',{exact:true})).toBeVisible();
+    await expect(page.getByText('ACTIVE',{exact:true})).toBeVisible();
+    const authCookies = (await context.cookies()).filter(c=>c.name.includes('auth-token'));
+    expect(authCookies.length).toBeGreaterThan(0);
+    expect(authCookies.every(c=>c.httpOnly&&c.sameSite==='Lax')).toBeTruthy();
+    const response=await page.reload();
+    expect(response?.headers()['cache-control']).toContain('no-store');
+    await expect(page.getByText(name+'@example.test',{exact:true})).toBeVisible();
+    for(const other of ['student','admin','super-admin','tutor','guardian'].filter(r=>r!==route)) {
+      const denied=await page.goto('/dashboard/'+other);
+      expect(denied?.status()).toBe(404);
+    }
+    await page.goto('/dashboard/'+route);
+    await page.getByRole('button',{name:'SIGN OUT'}).click();
+    await expect(page).toHaveURL(/\/login\?notice=logout$/);
+    await page.goto('/dashboard/'+route);
+    await expect(page).toHaveURL(/\/login$/);
+  });
+}
+test('multi-role switch is based on persisted assignments only',async({page})=>{
+  await login(page,'multi');
+  await expect(page).toHaveURL('/dashboard/student');
+  await page.getByRole('navigation',{name:'Assigned workspaces'}).getByRole('link',{name:'Guardian'}).click();
+  await expect(page).toHaveURL('/dashboard/guardian');
+  expect((await page.goto('/dashboard/admin'))?.status()).toBe(404);
+});
+for(const name of ['suspended','unconfirmed','norole','missing']){
+  test('denies '+name+' without revealing account state',async({page})=>{
+    await login(page,name);
+    await expect(page).toHaveURL(/\/login\?notice=invalid$/);
+    await expect(page.getByRole('status')).toHaveText('Unable to continue. Check your details and try again.');
+    await page.goto('/dashboard/student');
+    await expect(page).toHaveURL(/\/login(\?notice=forbidden)?$/);
+  });
+}
+test('forged auth cookie does not prove identity',async({context,page})=>{
+  await context.addCookies([{name:'sb-127-auth-token',value:'base64-forged-session',domain:'127.0.0.1',path:'/'}]);
+  await page.goto('/dashboard/super-admin');
+  await expect(page).toHaveURL(/\/login$/);
+});
+test('short lifetime session refresh uses the actual SDK',async({page,request})=>{
+  const before=(await (await request.get('http://127.0.0.1:54329/qa/stats')).json()).refresh;
+  await login(page,'refresh');
+  await expect(page).toHaveURL('/dashboard/student');
+  await page.reload();
+  await expect(page.getByText('refresh@example.test')).toBeVisible();
+  const after=(await (await request.get('http://127.0.0.1:54329/qa/stats')).json()).refresh;
+  expect(after).toBeGreaterThan(before);
+});
+test('adult signup displays generic response; PKCE confirmation grants only student',async({page,request})=>{
+  await page.goto('/register');
+  await page.getByLabel('Email address').fill('signup@example.test');
+  await page.getByLabel('New password',{exact:true}).fill(pw);
+  await page.getByLabel('Confirm password').fill(pw);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button',{name:'CREATE ACCOUNT'}).click();
+  await expect(page).toHaveURL(/\/register\?notice=email$/);
+  const code=(await (await request.get('http://127.0.0.1:54329/qa/code?email=signup@example.test')).json()).code;
+  await page.goto('/auth/callback?code='+encodeURIComponent(code)+'&next=https://example.invalid');
+  await expect(page).toHaveURL('/dashboard/student');
+  expect((await page.goto('/dashboard/admin'))?.status()).toBe(404);
+});
+test('recovery requires same-browser signed intent, sets own password and signs out',async({page,request,browser})=>{
+  await page.goto('/forgot-password');
+  await page.getByLabel('Email address').fill('student@example.test');
+  await page.getByRole('button',{name:'REQUEST RESET LINK'}).click();
+  await expect(page).toHaveURL(/\/forgot-password\?notice=email$/);
+  const code=(await (await request.get('http://127.0.0.1:54329/qa/code?email=student@example.test')).json()).code;
+  const other=await browser.newPage();
+  await other.goto('http://127.0.0.1:3104/auth/callback?flow=recovery&code='+code);
+  await expect(other).toHaveURL(/\/login\?notice=link$/); await other.close();
+  await page.goto('/auth/callback?flow=recovery&code='+code);
+  await expect(page).toHaveURL('/reset-password');
+  await page.getByLabel('New password',{exact:true}).fill(newPw);
+  await page.getByLabel('Confirm password').fill(newPw);
+  await page.getByRole('button',{name:'UPDATE PASSWORD'}).click();
+  await expect(page).toHaveURL(/\/login\?notice=reset$/);
+  await page.goto('/reset-password');
+  await expect(page).toHaveURL(/\/forgot-password\?notice=link$/);
+  await login(page,'student',newPw);
+  await expect(page).toHaveURL('/dashboard/student');
+});
+test('invalid callback never follows supplied redirect',async({page})=>{
+  await page.goto('/auth/callback?code=not-real&next=https://example.invalid');
+  await expect(page).toHaveURL(/\/login\?notice=link$/);
+});
+test('login form fits small mobile screen',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/login');
+  await expect(page.getByLabel('Password',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
+test('direct cross-origin Server Action is rejected before provider sign-in',async({page,request})=>{
+  const before=(await (await request.get('http://127.0.0.1:54329/qa/stats')).json()).password;
+  await page.goto('/login');
+  const fields=await page.locator('form').first().evaluate(form=>
+    Array.from(form.querySelectorAll('input[type="hidden"]')).map(input=>({name:(input as HTMLInputElement).name,value:(input as HTMLInputElement).value})));
+  expect(fields.some(field=>field.name.startsWith('$ACTION_ID_'))).toBeTruthy();
+  const form=Object.fromEntries(fields.map(field=>[field.name,field.value]));
+  const response=await request.post('/login',{headers:{origin:'https://cross-origin.invalid'},multipart:{...form,email:'student@example.test',password:pw},maxRedirects:0});
+  expect(response.status()).toBeGreaterThanOrEqual(400);
+  const after=(await (await request.get('http://127.0.0.1:54329/qa/stats')).json()).password;
+  expect(after).toEqual(before);
+});
+test('capture responsive account access when requested',async({page})=>{
+  await page.goto('/login');
+  await expect(page.getByRole('heading',{name:'ACCOUNT LOGIN.'})).toBeVisible();
+  if(process.env.HH_CAPTURE_SCREENSHOTS){await page.screenshot({path:'/tmp/hh-auth-desktop.png',fullPage:true});}
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.getByLabel('Password',{exact:true})).toBeVisible();
+  if(process.env.HH_CAPTURE_SCREENSHOTS){await page.screenshot({path:'/tmp/hh-auth-mobile.png',fullPage:true});}
+});
+
+test('admin price form saves through SDK, stale edit fails, audit displays change (synthetic provider)',async({page,browser})=>{
+  await login(page,'admin');
+  await page.getByRole('link',{name:'Pricing'}).click();
+  await expect(page.getByRole('heading',{name:'Programme pricing'})).toBeVisible();
+  const monthly = page.locator('section.portal-card').filter({hasText:'Monthly membership'}).filter({has:page.getByRole('heading',{name:'Adult',exact:true})});
+  await expect(monthly.getByLabel('Price (RM)')).toHaveValue('199.00');
+  const stale = await browser.newPage();
+  await login(stale,'superadmin');
+  await stale.getByRole('link',{name:'Pricing'}).click();
+  const staleMonthly=stale.locator('section.portal-card').filter({hasText:'Monthly membership'}).filter({has:stale.getByRole('heading',{name:'Adult',exact:true})});
+  await expect(staleMonthly.getByLabel('Price (RM)')).toHaveValue('199.00');
+  await monthly.getByLabel('Price (RM)').fill('205.50');
+  await monthly.getByRole('button',{name:'Save price'}).click();
+  await expect(page.getByRole('status')).toHaveText('Price updated and audited.');
+  await expect(monthly.getByLabel('Price (RM)')).toHaveValue('205.50');
+  await staleMonthly.getByLabel('Price (RM)').fill('210');
+  await staleMonthly.getByRole('button',{name:'Save price'}).click();
+  await expect(stale.getByRole('status')).toContainText('The price has changed');
+  await expect(staleMonthly.getByLabel('Price (RM)')).toHaveValue('205.50');
+  await stale.close();
+  await page.getByRole('link',{name:'Price audit'}).click();
+  await expect(page.getByRole('heading',{name:'Price audit'})).toBeVisible();
+  await expect(page.getByRole('row').filter({hasText:'205.50'})).toHaveCount(1);
+  await page.getByRole('link',{name:'Accounts'}).click();
+  await expect(page.getByRole('row').filter({hasText:'QA guardian'})).toBeVisible();
+});
+test('guardian and tutor cannot open any management sections',async({page})=>{
+  for (const [name,route] of [['guardian','guardian'],['tutor','tutor']]) {
+    await login(page,name);
+    await expect(page).toHaveURL('/dashboard/'+route);
+    for (const section of ['pricing','accounts','audit']) {
+      expect((await page.goto('/dashboard/'+route+'?section='+section))?.status()).toBe(404);
+      expect((await page.goto('/dashboard/admin?section='+section))?.status()).toBe(404);
+    }
+    await page.goto('/dashboard/'+route);
+    await page.getByRole('button',{name:'SIGN OUT'}).click();
+  }
+});
+test('mobile admin pricing and accounts remain within viewport',async({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  await login(page,'superadmin');
+  await page.getByRole('link',{name:'Pricing'}).click();
+  await expect(page.getByRole('heading',{name:'Programme pricing'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  await page.getByRole('link',{name:'Accounts'}).click();
+  await expect(page.getByRole('heading',{name:'Accounts'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
+
+test('Batch 8A admin creates class and MYT session; assigned tutor only sees own class',async({page,browser})=>{
+  await login(page,'superadmin');
+  await page.getByRole('link',{name:'Classes & sessions'}).click();
+  await expect(page.getByRole('heading',{name:'Classes & sessions.'})).toBeVisible();
+  await page.getByLabel('Class title').fill('QA private cohort');
+  await page.getByLabel('Programme').selectOption('adult');
+  await page.getByRole('combobox',{name:'Tutor',exact:true}).selectOption({label:'QA tutor'});
+  await page.getByLabel('Capacity').fill('20');
+  await page.getByRole('button',{name:'CREATE CLASS'}).click();
+  await expect(page.getByRole('status')).toHaveText('Class created.');
+  await page.getByLabel('Session title').fill('QA introduction');
+  await page.getByLabel('Start (MYT)').fill('2027-01-02T11:00');
+  await page.getByLabel('End (MYT)').fill('2027-01-02T12:00');
+  await page.getByRole('button',{name:'SCHEDULE SESSION'}).click();
+  await expect(page.getByRole('status')).toHaveText('Session scheduled.');
+  await expect(page.getByText('QA introduction',{exact:true})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  for(const user of ['tutor','tutor2']){
+    const other=await browser.newPage();
+    await login(other,user);
+    await expect(other).toHaveURL('/dashboard/tutor');
+    await other.getByRole('link',{name:'Classes & sessions'}).click();
+    if(user==='tutor') {
+      await expect(other.getByRole('heading',{name:'QA private cohort'})).toBeVisible();
+      await expect(other.getByText('QA introduction',{exact:true})).toBeVisible();
+    } else await expect(other.getByRole('heading',{name:'No classes yet.'})).toBeVisible();
+    await expect(other.getByRole('button',{name:'CREATE CLASS'})).toHaveCount(0);
+    expect((await other.goto('/dashboard/super-admin/classes'))?.status()).toBe(404);
+    await other.close();
+  }
+});
+test('Batch 8B unadmitted student has empty schedule; guardian denied',async({page})=>{
+  for(const [user,route] of [['guardian','guardian'],['multi','student']]){
+    await login(page,user);
+    await expect(page).toHaveURL('/dashboard/'+route);
+    if(route==='guardian') expect((await page.goto('/dashboard/'+route+'/classes'))?.status()).toBe(404);
+    else { await page.goto('/dashboard/student/classes'); await expect(page.getByRole('heading',{name:'No classes yet.'})).toBeVisible(); }
+    expect((await page.goto('/dashboard/admin/classes'))?.status()).toBe(404);
+    await page.goto('/dashboard/'+route);
+    await page.getByRole('button',{name:'SIGN OUT'}).click();
+  }
+});
+
+test('Batch 8B approves verified learner and tutor, enrols only manual cohort and denies other learners',async({page,browser})=>{
+  test.setTimeout(60000);
+  await login(page,'superadmin');
+  await expect(page).toHaveURL('/dashboard/super-admin');
+  await page.getByRole('link',{name:'Learning admissions'}).click();
+  await page.getByLabel('Email',{exact:true}).fill('onboard@example.test');
+  await page.getByRole('combobox',{name:'Access type'}).selectOption('STUDENT');
+  await page.getByRole('button',{name:'APPROVE EMAIL'}).click();
+  await expect(page.getByRole('status')).toContainText('Email approved');
+  await page.getByLabel('Email',{exact:true}).fill('newtutor@example.test');
+  await page.getByRole('combobox',{name:'Access type'}).selectOption('INSTRUCTOR');
+  await page.getByRole('button',{name:'APPROVE EMAIL'}).click();
+  await expect(page.getByRole('status')).toContainText('Email approved');
+  const learner=await browser.newPage();
+  await login(learner,'onboard');
+  await expect(learner).toHaveURL('/dashboard/student');
+  await learner.getByRole('link',{name:'Learning admissions'}).click();
+  await learner.getByRole('button',{name:'CLAIM ACCESS'}).click();
+  await expect(learner.getByRole('status')).toContainText('Access approved');
+  await expect(learner.getByRole('heading',{name:'Learner access approved'})).toBeVisible();
+  const newTutor=await browser.newPage();
+  await login(newTutor,'newtutor');
+  await expect(newTutor).toHaveURL('/dashboard/student');
+  await newTutor.getByRole('link',{name:'Learning admissions'}).click();
+  await newTutor.getByRole('combobox',{name:'Access type'}).selectOption('INSTRUCTOR');
+  await newTutor.getByRole('button',{name:'CLAIM ACCESS'}).click();
+  await expect(newTutor.getByRole('status')).toContainText('Access approved');
+  await newTutor.goto('/dashboard/tutor');
+  await expect(newTutor.getByText('newtutor@example.test',{exact:true})).toBeVisible();
+  expect((await newTutor.goto('/dashboard/admin'))?.status()).toBe(404);
+  await page.goto('/dashboard/super-admin/classes');
+  await page.getByLabel('Class title').fill('QA manual adult cohort');
+  await page.getByRole('combobox',{name:'Programme'}).selectOption('adult');
+  await page.getByRole('combobox',{name:'Tutor',exact:true}).selectOption({label:'QA newtutor'});
+  await page.getByLabel('Capacity').fill('1');
+  await page.getByRole('checkbox',{name:/Allow manual unpaid Adult enrolment/}).check();
+  await page.getByRole('button',{name:'CREATE CLASS'}).click();
+  await expect(page.getByRole('status')).toHaveText('Class created.');
+  await page.goto('/dashboard/super-admin/admissions');
+  await page.getByRole('combobox',{name:'Learner'}).selectOption({label:'QA onboard'});
+  await page.getByRole('combobox',{name:'Class',exact:true}).selectOption({label:'QA manual adult cohort · capacity 1'});
+  await page.getByRole('button',{name:'ENROL LEARNER'}).click();
+  await expect(page.getByRole('status')).toHaveText('Student enrolled.');
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  await learner.goto('/dashboard/student/classes');
+  await expect(learner.getByRole('heading',{name:'QA manual adult cohort'})).toBeVisible();
+  await expect(learner.getByRole('heading',{name:'QA private cohort'})).toHaveCount(0);
+  await newTutor.goto('/dashboard/tutor/classes');
+  await expect(newTutor.getByRole('heading',{name:'QA manual adult cohort'})).toBeVisible();
+  const other=await browser.newPage();
+  await login(other,'otherlearner');
+  await expect(other).toHaveURL('/dashboard/student');
+  await other.getByRole('link',{name:'Learning admissions'}).click();
+  await other.getByRole('button',{name:'CLAIM ACCESS'}).click();
+  await expect(other.getByRole('status')).toContainText('No valid approval');
+  await other.goto('/dashboard/student/classes');
+  await expect(other.getByRole('heading',{name:'No classes yet.'})).toBeVisible();
+  expect((await other.goto('/dashboard/super-admin/admissions'))?.status()).toBe(404);
+  await other.close(); await newTutor.close(); await learner.close();
+});
+
+test('Batch 8C tutor marks attendance, corrects with reason, saves progress; learner reads own history',async({page,browser,request})=>{
+  test.setTimeout(60000);
+  const seed=await request.post('http://127.0.0.1:54329/qa/seed-tracking');
+  expect(seed.ok()).toBeTruthy();
+  const {classId}=await seed.json();
+  await login(page,'tracktutor');
+  await expect(page).toHaveURL('/dashboard/tutor');
+  await page.goto('/dashboard/tutor/tracking?class='+classId);
+  await expect(page.getByRole('heading',{name:'Mark attendance'})).toBeVisible();
+  await page.getByLabel('Attendance status').selectOption('PRESENT');
+  await page.getByRole('button',{name:'SAVE ATTENDANCE'}).click();
+  await expect(page.getByRole('status')).toHaveText('Record saved.');
+  await page.getByLabel('Attendance status').selectOption('LATE');
+  await page.getByRole('button',{name:'SAVE ATTENDANCE'}).click();
+  await expect(page.getByRole('status')).toHaveText('A correction reason is required.');
+  await page.getByLabel('Attendance status').selectOption('LATE');
+  await page.getByLabel('Correction reason').fill('QA corrected arrival');
+  await page.getByRole('button',{name:'SAVE ATTENDANCE'}).click();
+  await expect(page.getByRole('status')).toHaveText('Record saved.');
+  await page.getByLabel('Progress (%)').fill('40');
+  await page.getByLabel('Feedback visible to learner').fill('QA practice completed');
+  await page.getByRole('button',{name:'SAVE PROGRESS'}).click();
+  await expect(page.getByRole('status')).toHaveText('Record saved.');
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  const learner=await browser.newPage();
+  await login(learner,'tracklearner');
+  await expect(learner).toHaveURL('/dashboard/student');
+  await learner.goto('/dashboard/student/tracking');
+  await expect(learner.getByRole('heading',{name:'40%'})).toBeVisible();
+  await expect(learner.getByText('QA practice completed',{exact:true})).toBeVisible();
+  await expect(learner.getByText('LATE',{exact:true})).toBeVisible();
+  await expect(learner.getByRole('heading',{name:'Attendance audit'})).toHaveCount(0);
+  await expect(learner.getByRole('button',{name:'SAVE ATTENDANCE'})).toHaveCount(0);
+  expect((await learner.goto('/dashboard/tutor/tracking'))?.status()).toBe(404);
+  await learner.close();
+});
