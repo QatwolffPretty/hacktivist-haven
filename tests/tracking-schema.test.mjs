@@ -10,6 +10,11 @@ test('Batch 8C learning tracking policies and atomic revisions',async t=>{
  const as=async(uid,fn,role='authenticated')=>{await db.exec('set role '+role);await q("select set_config('request.jwt.claim.sub',$1,false)",[uid]);try{return await fn();}finally{await db.exec('reset role');}};
  try{
  await db.exec("create role anon nologin;create role authenticated nologin;create schema auth;create table auth.users(id uuid primary key,email text,is_anonymous boolean default false,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;");
+ // Supabase-managed Storage catalogues are represented by disposable PostgreSQL fixtures.
+ await db.exec(`create schema storage;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,metadata jsonb,unique(bucket_id,name));
+ alter table storage.objects enable row level security;`);
  for(const name of (await readdir(new URL('../supabase/migrations/',import.meta.url))).filter(n=>/^\d+_.*\.sql$/.test(n)).sort())await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
  for(const [i,id] of ids.entries()){
   await q("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",[id,i+'@example.test']);

@@ -1,0 +1,87 @@
+import {readFile,readdir} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+test('QA invoice and receipt lifecycle, isolation, immutable prices and no fulfilment',async()=>{
+ const d=new PGlite();await d.waitReady;
+ try {
+ await d.exec(`create role anon nologin;create role authenticated nologin;create schema auth;
+ create table auth.users(id uuid primary key,is_anonymous boolean default false,email_confirmed_at timestamptz,email text);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;
+ create schema storage;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,metadata jsonb,unique(bucket_id,name));
+ alter table storage.objects enable row level security;
+ grant usage on schema storage to anon,authenticated;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
+ const dir=new URL('../supabase/migrations/',import.meta.url);
+ for(const f of (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort())await d.exec(await readFile(new URL(f,dir),'utf8'));
+ const [root,admin,student,other,tutor,guardian]=Array.from({length:6},(_,i)=>'20000000-0000-4000-8000-00000000000'+(i+1));
+ for(const [id,role] of [[root,'SUPER_ADMIN'],[admin,'ADMIN'],[student,'STUDENT'],[other,'STUDENT'],[tutor,'INSTRUCTOR'],[guardian,'GUARDIAN']]){
+  await d.query('insert into auth.users(id,email_confirmed_at,email) values($1,now(),$2)',[id,id+'@example.test']);
+  await d.query('delete from public.user_roles where user_id=$1',[id]);await d.query('insert into public.user_roles(user_id,role) values($1,$2)',[id,role]);
+ }
+ const as=async(role,id,fn)=>{await d.exec('set role '+role);await d.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);try{return await fn();}finally{await d.exec('reset role');}};
+ const call=async(fn,args=[])=> (await d.query('select public.'+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result;
+ const row=async(table,id)=>(await d.query('select * from public.'+table+' where id=$1',[id])).rows[0];
+ const upload=(bucket,path,mime,size=100)=>d.query("insert into storage.objects(bucket_id,name,metadata) values($1,$2,jsonb_build_object('mimetype',$3::text,'size',$4::int))",[bucket,path,mime,size]);
+ const month=(await d.query("select date_trunc('month',now() at time zone 'Asia/Kuala_Lumpur')::date::text m")).rows[0].m;
+ await as('authenticated',root,()=>call('create_programme_draft',['special-breaking-barriers-2027','Breaking Barriers: Women in Cybersecurity 2027',1500,'2026-12-30',null]));
+ const cohort=(await d.query("insert into public.classes(programme_slug,title,cohort_code,preferred_window,created_by) values('special-breaking-barriers-2027','Class A','A','Evening',$1) returning id",[root])).rows[0].id;
+ for(const learner of [student,other]){
+  await as('authenticated',root,()=>d.query("insert into public.learning_invitations(email,invited_role) values($1,'STUDENT')",[learner+'@example.test']));
+  await as('authenticated',learner,()=>call('claim_learning_invitation',['STUDENT']));
+  await as('authenticated',root,()=>call('assign_breaking_barriers_placement',[learner,cohort,0]));
+ }
+ const issue=(learner=student)=>call('qa_issue_invoice',[learner,month]);
+ await as('authenticated',root,()=>assert.rejects(issue()));
+ for(const actor of [admin,student,tutor,guardian])await as('authenticated',actor,()=>assert.rejects(call('qa_prepare_qr',['TEST','image/png'])));
+ const qr=await as('authenticated',root,async()=>{
+  const x=await call('qa_prepare_qr',['TEST ONLY','image/png']);const s=await row('payment_settings',x);
+  assert.equal(await call('qa_activate_qr',[x]),false);
+  await assert.rejects(upload('hh-qa-payment-qr','unreserved.png','image/png'));
+  await upload('hh-qa-payment-qr',s.qr_path,'image/png');
+  assert.equal(await call('qa_activate_qr',[x]),true);return x;
+ });
+ assert.equal((await d.query('select count(*)::int n from storage.buckets where public')).rows[0].n,0);
+ let invoice,otherInvoice;
+ await as('authenticated',root,async()=>{
+  invoice=await issue();assert.equal(await issue(),invoice);
+  assert.equal((await row('invoices',invoice)).amount_sen,1500);
+  await assert.rejects(issue(tutor));
+  await assert.rejects(d.query("update public.invoices set amount_sen=1"));
+ });
+ await d.query("update public.membership_plans set price_sen=2000 where programme_slug='special-breaking-barriers-2027' and kind='MONTHLY'");
+ await as('authenticated',root,async()=>{assert.equal(await issue(),invoice);otherInvoice=await issue(other);assert.equal((await row('invoices',otherInvoice)).amount_sen,2000);assert.equal((await row('invoices',invoice)).amount_sen,1500);});
+ await as('anon','',()=>assert.rejects(d.query('select * from public.invoices')));
+ for(const actor of [tutor,guardian])await as('authenticated',actor,async()=>{assert.equal((await d.query('select * from public.invoices')).rows.length,0);await assert.rejects(call('qa_reserve_receipt',[invoice,'image/png']));});
+ const reserve=(id=invoice)=>call('qa_reserve_receipt',[id,'image/png']);
+ let receipt,receiptPath;
+ await as('authenticated',student,async()=>{
+  assert.equal((await d.query('select * from public.invoices')).rows.length,1);assert.ok(await row('payment_settings',qr));
+  await assert.rejects(reserve(otherInvoice));
+  receipt=await reserve();assert.equal(await reserve(),receipt);receiptPath=(await row('payment_receipts',receipt)).object_path;
+  assert.equal(await call('qa_submit_receipt',[receipt]),false);
+  await assert.rejects(upload('hh-qa-payment-receipts','unreserved.png','image/png'));
+  await upload('hh-qa-payment-receipts',receiptPath,'image/png');
+  assert.equal(await call('qa_submit_receipt',[receipt]),true);assert.equal(await call('qa_submit_receipt',[receipt]),true);
+  await assert.rejects(call('qa_review_receipt',[receipt,true,1500,'TEST-123','test']));
+  await assert.rejects(d.query("update public.invoices set status='PAID'"));
+  assert.equal((await d.query('delete from storage.objects where name=$1 returning id',[receiptPath])).rows.length,0);
+ });
+ await as('authenticated',other,async()=>{assert.equal(await row('payment_receipts',receipt),undefined);assert.equal((await d.query('select * from storage.objects where name=$1',[receiptPath])).rows.length,0);await assert.rejects(call('qa_submit_receipt',[receipt]));});
+ await as('authenticated',admin,async()=>{
+  assert.equal((await d.query('select * from storage.objects where name=$1',[receiptPath])).rows.length,1);
+  await assert.rejects(call('qa_review_receipt',[receipt,true,1,'TEST-123','wrong amount']));
+  assert.equal(await call('qa_review_receipt',[receipt,false,0,'','retry']),true);
+ });
+ await as('authenticated',student,async()=>{
+  receipt=await reserve();const s=await row('payment_receipts',receipt);await upload('hh-qa-payment-receipts',s.object_path,'image/png');assert.equal(await call('qa_submit_receipt',[receipt]),true);
+ });
+ await as('authenticated',admin,async()=>{assert.equal(await call('qa_review_receipt',[receipt,true,1500,'TEST-123','verified']),true);assert.equal(await call('qa_review_receipt',[receipt,true,1500,'TEST-123','verified']),true);assert.equal((await row('invoices',invoice)).status,'PAID');assert.equal((await row('payment_receipts',receipt)).reviewed_by,admin);});
+ assert.equal((await d.query('select count(*)::int n from public.enrolments')).rows[0].n,0);
+ await as('authenticated',student,()=>assert.rejects(reserve()));
+ const receipt2=await as('authenticated',other,async()=>{const x=await reserve(otherInvoice);const r=await row('payment_receipts',x);await upload('hh-qa-payment-receipts',r.object_path,'image/png');await call('qa_submit_receipt',[x]);return x;});
+ await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'test-123','duplicate']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');});
+ }finally{await d.close();}
+});

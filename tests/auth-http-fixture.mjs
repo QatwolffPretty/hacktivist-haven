@@ -240,6 +240,11 @@ const server=http.createServer(async(req,res)=>{
       if(req.method!=='GET')return fail(res,403);
       return json(res,200,isClass?visible:learningSessions.filter(x=>visible.some(c=>c.id===x.class_id)&&(!url.searchParams.get('starts_at')?.startsWith('lt.')||new Date(x.starts_at)<new Date(url.searchParams.get('starts_at').slice(3)))&&(!url.searchParams.get('ends_at')?.startsWith('gt.')||new Date(x.ends_at)>new Date(url.searchParams.get('ends_at').slice(3)))&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
     }
+    // Billing browser coverage uses an empty synthetic finance workspace; SQL tests exercise the lifecycle.
+    if(['/rest/v1/invoices','/rest/v1/payment_receipts','/rest/v1/payment_settings'].includes(path)){
+      const s=session(req);if(!s||req.method!=='GET')return fail(res,403);
+      return json(res,200,[]);
+    }
     if(['/rest/v1/membership_plans','/rest/v1/programmes','/rest/v1/catalogue_price_audit'].includes(path)){
       const s=session(req);if(!admin(s))return fail(res,403);
       if(path.endsWith('programmes'))return json(res,200,programmes);

@@ -407,3 +407,26 @@ test('HH profile card fits mobile and keeps rank workspace-specific',async({page
   await expect(page.locator('.hh-profile').getByRole('heading',{name:'Guardian',exact:true})).toBeVisible();
   await expect(page.locator('.hh-profile').getByRole('heading',{name:'Foundation',exact:true})).toHaveCount(0);
 });
+
+test('QA payment workspace is private and has actionable empty state',async({page,browser})=>{
+  await page.goto('/dashboard/super-admin/payments');
+  await expect(page).toHaveURL('/login');
+  for(const [user,route] of [['superadmin','super-admin'],['admin','admin'],['student','student'],['tutor','tutor'],['guardian','guardian']]){
+    const p=await browser.newPage({viewport:{width:390,height:844}});
+    await login(p,user);
+    await expect(p).toHaveURL('/dashboard/'+route);
+    if(['super-admin','admin','student'].includes(route)){
+      await p.getByRole('link',{name:'Payments & invoices'}).click();
+      await expect(p).toHaveURL('/dashboard/'+route+'/payments');
+      await expect(p.getByText('No invoices yet.')).toBeVisible();
+      await expect(p.getByText(/Do not transfer real money/)).toBeVisible();
+      expect(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+      if(route==='super-admin') {
+        await expect(p.getByRole('heading',{name:'Configure QA QR'})).toBeVisible();
+        if(process.env.HH_CAPTURE_QA) await p.screenshot({path:'/tmp/hh-qa-payments.png',fullPage:true});
+      } else await expect(p.getByRole('heading',{name:'Configure QA QR'})).toHaveCount(0);
+    }else expect((await p.goto('/dashboard/'+route+'/payments'))?.status()).toBe(404);
+    if(route!=='super-admin')expect((await p.goto('/dashboard/super-admin/payments'))?.status()).toBe(404);
+    await p.close();
+  }
+});
