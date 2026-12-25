@@ -44,9 +44,9 @@ export default async function ClassesPage({ params, searchParams }: {
     .lt('starts_at',period.endInstant).gt('ends_at',period.startInstant).order('starts_at').order('id').limit(251);
   const calendarRows=(calendarResponse.data??[]).slice(0,250);
   const calendarIds=[...new Set(calendarRows.map(s=>s.class_id))];
-  const calendarClasses=calendarIds.length?await client.from('classes').select('id,title,programme_slug').in('id',calendarIds):{data:[],error:null};
+  const calendarClasses=calendarIds.length?await client.from('classes').select('id,title,programme_slug,cohort_code').in('id',calendarIds):{data:[],error:null};
   const calendarNames=new Map((calendarClasses.data??[]).map(c=>[c.id,c]));
-  const calendarSessions=calendarRows.flatMap(s=>{const c=calendarNames.get(s.class_id);return c?[{...s,classTitle:c.title,programme:c.programme_slug}]:[];});
+  const calendarSessions=calendarRows.flatMap(s=>{const c=calendarNames.get(s.class_id);return c?[{...s,classTitle:c.title,classLabel:c.cohort_code?'Class '+c.cohort_code:c.title,programme:c.programme_slug}]:[];});
   const classesResponse = await client.from('classes').select('id,title,programme_slug,instructor_id,capacity,cohort_code,preferred_window').order('created_at', {ascending:false}).order('id').range((page-1)*25, page*25);
   const classes = (classesResponse.data ?? []).slice(0,25);
   const more = (classesResponse.data?.length ?? 0) > 25;
@@ -71,6 +71,7 @@ export default async function ClassesPage({ params, searchParams }: {
       <p className="lead">Private schedule · Malaysia time (UTC+8)</p>
       {notice && <p role="status" className="portal-card">{notice}</p>}
       <ClassCalendar base={base} period={period} sessions={calendarSessions} selectedValue={query.day} error={!!(calendarResponse.error||calendarClasses.error)} limited={(calendarResponse.data?.length??0)>250} page={page}/>
+      {admin&&!error&&(sessionsResponse.data?.length??0)<=250&&classes.some(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id))&&<section className="portal-card"><h2>Unscheduled cohorts</h2><p>These classes have no dated sessions yet. Schedule a session to display its label inside the calendar date.</p><ul className="learning-sessions">{classes.filter(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id)).map(c=><li key={c.id}><strong>{c.title}</strong><span>{c.preferred_window??'Time to confirm'}</span></li>)}</ul></section>}
       {error ? <section role="alert" className="portal-card"><h2>Schedule unavailable.</h2><p>Unable to retrieve the database records. <Link href={base}>Try again</Link>.</p></section> : <>
         {admin && <div className="learning-forms">
           <section className="portal-card"><h2>Create class</h2>
