@@ -12,6 +12,80 @@ export type Database = {
   }
   public: {
     Tables: {
+      attendance: {
+        Row: { id:string; session_id:string; class_id:string; student_id:string; status:string; revision:number; marked_by:string; updated_at:string }
+        Insert: { id?:string;session_id:string;class_id:string;student_id:string;status:string;revision:number;marked_by:string;updated_at?:string }
+        Update: Partial<Database["public"]["Tables"]["attendance"]["Row"]>
+        ComputedFields: never
+        Relationships: []
+      }
+      attendance_audit: {
+        Row: { id:string; attendance_id:string; class_id:string; actor_id:string; old_status:string|null; new_status:string; revision:number; reason:string; changed_at:string }
+        Insert: { id?:string;attendance_id:string;class_id:string;actor_id:string;old_status?:string|null;new_status:string;revision:number;reason:string;changed_at?:string }
+        Update: Partial<Database["public"]["Tables"]["attendance_audit"]["Row"]>
+        ComputedFields: never
+        Relationships: []
+      }
+      progress_records: {
+        Row: { id:string; class_id:string; student_id:string; revision:number; progress_percent:number; feedback:string; recorded_by:string; recorded_at:string }
+        Insert: { id?:string;class_id:string;student_id:string;revision:number;progress_percent:number;feedback:string;recorded_by:string;recorded_at?:string }
+        Update: Partial<Database["public"]["Tables"]["progress_records"]["Row"]>
+        ComputedFields: never
+        Relationships: []
+      }
+
+      // Batch 8B provisional types, regenerate on real isolated Supabase later.
+      learning_invitations: {
+        Row: { id: string; email: string; invited_role: string; created_by: string; created_at: string; expires_at: string; claimed_at: string | null; claimed_by: string | null; revoked_at: string | null; revoked_by: string | null }
+        Insert: { email: string; invited_role: string; id?: string; created_by?: string; created_at?: string; expires_at?: string; claimed_at?: string | null; claimed_by?: string | null; revoked_at?: string | null; revoked_by?: string | null }
+        Update: Partial<Database["public"]["Tables"]["learning_invitations"]["Row"]>
+        ComputedFields: never
+        Relationships: []
+      }
+      learner_admissions: {
+        Row: { student_id: string; invitation_id: string; admitted_at: string }
+        Insert: { student_id: string; invitation_id: string; admitted_at?: string }
+        Update: { student_id?: string; invitation_id?: string; admitted_at?: string }
+        ComputedFields: never
+        Relationships: [
+          { foreignKeyName: "learner_admissions_student_id_fkey"; columns: ["student_id"]; isOneToOne: true; referencedRelation: "profiles"; referencedColumns: ["id"] },
+          { foreignKeyName: "learner_admissions_invitation_id_fkey"; columns: ["invitation_id"]; isOneToOne: true; referencedRelation: "learning_invitations"; referencedColumns: ["id"] }
+        ]
+      }
+      enrolments: {
+        Row: { id: string; class_id: string; student_id: string; seat_no: number; created_by: string; created_at: string }
+        Insert: { id?: string; class_id: string; student_id: string; seat_no?: number; created_by?: string; created_at?: string }
+        Update: Partial<Database["public"]["Tables"]["enrolments"]["Row"]>
+        ComputedFields: never
+        Relationships: [
+          { foreignKeyName: "enrolments_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] },
+          { foreignKeyName: "enrolments_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "learner_admissions"; referencedColumns: ["student_id"] }
+        ]
+      }
+
+      // Provisional local schema types; regenerate from the isolated real stack before release.
+      classes: {
+        Row: { id: string; programme_slug: string; title: string; instructor_id: string; capacity: number; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
+        Insert: { id?: string; programme_slug: string; title: string; instructor_id: string; capacity: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
+        Update: { id?: string; programme_slug?: string; title?: string; instructor_id?: string; capacity?: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
+        ComputedFields: never
+        Relationships: [
+          { foreignKeyName: "classes_programme_slug_fkey"; columns: ["programme_slug"]; isOneToOne: false; referencedRelation: "programmes"; referencedColumns: ["slug"] },
+          { foreignKeyName: "classes_instructor_id_fkey"; columns: ["instructor_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] },
+          { foreignKeyName: "classes_created_by_fkey"; columns: ["created_by"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] }
+        ]
+      }
+      sessions: {
+        Row: { id: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by: string; created_at: string }
+        Insert: { id?: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by?: string; created_at?: string }
+        Update: { id?: string; class_id?: string; title?: string; starts_at?: string; ends_at?: string; created_by?: string; created_at?: string }
+        ComputedFields: never
+        Relationships: [
+          { foreignKeyName: "sessions_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] },
+          { foreignKeyName: "sessions_created_by_fkey"; columns: ["created_by"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] }
+        ]
+      }
+
             catalogue_price_audit: {
         Row: {
           id: string
@@ -149,10 +223,15 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
-      [_ in never]: never
+      learning_roster: { Args:{p_class:string};Returns:{student_id:string;display_name:string|null;enrolled_at:string}[] }
+      record_attendance: { Args:{p_session:string;p_student:string;p_status:string;p_expected:number;p_reason:string};Returns:string }
+      record_learning_progress: { Args:{p_class:string;p_student:string;p_percent:number;p_feedback:string;p_expected:number};Returns:string }
+
+      claim_learning_invitation: { Args: { p_role: string }; Returns: boolean }
+      revoke_learning_invitation: { Args: { p_id: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
