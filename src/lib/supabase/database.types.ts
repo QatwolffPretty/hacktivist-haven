@@ -12,16 +12,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      payment_settings: {
+        Row: {
+          id: string
+          payee_label: string
+          qr_path: string
+          mime: string
+          created_by: string
+          created_at: string
+          activated_at: string | null
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
+      invoices: {
+        Row: {
+          id: string
+          student_id: string
+          plan_id: string
+          programme_name: string
+          billing_month: string
+          amount_sen: number
+          currency: string
+          method: string
+          settings_id: string
+          status: string
+          created_at: string
+          created_by: string
+          paid_at: string | null
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
+      payment_receipts: {
+        Row: {
+          id: string
+          invoice_id: string
+          object_path: string
+          mime: string
+          status: string
+          created_at: string
+          submitted_at: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          decision_reason: string | null
+          bank_reference: string | null
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: []
+      }
+
       breaking_barriers_placements: {
         Row: {student_id:string;class_id:string;revision:number;assigned_by:string;assigned_at:string}
-        Insert: never
-        Update: never
+        Insert: Record<string, never>
+        Update: Record<string, never>
         Relationships: []
       }
       breaking_barriers_placement_events: {
         Row: {student_id:string;revision:number;old_class_id:string|null;new_class_id:string;actor_id:string;changed_at:string}
-        Insert: never
-        Update: never
+        Insert: Record<string, never>
+        Update: Record<string, never>
         Relationships: []
       }
 
@@ -249,6 +302,13 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      qa_prepare_qr: {Args:{p_payee:string;p_mime:string};Returns:string}
+      qa_activate_qr: {Args:{p_id:string};Returns:boolean}
+      qa_issue_invoice: {Args:{p_student:string;p_month:string};Returns:string}
+      qa_reserve_receipt: {Args:{p_invoice:string;p_mime:string};Returns:string}
+      qa_submit_receipt: {Args:{p_receipt:string};Returns:boolean}
+      qa_review_receipt: {Args:{p_receipt:string;p_approve:boolean;p_amount_sen:number;p_reference:string;p_reason:string};Returns:boolean}
+
       assign_breaking_barriers_placement: {Args:{p_student:string;p_class:string;p_expected_revision:number};Returns:boolean}
       my_breaking_barriers_placement: {Args:Record<PropertyKey, never>;Returns:{cohort_code:string;class_title:string;preferred_window:string}[]}
 
