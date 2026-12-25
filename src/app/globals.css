@@ -220,3 +220,18 @@
   margin-top: 18px;
   font: 12px var(--mono);
 }
+
+/* Learning administration: responsive and consistent with existing portal. */
+.learning-main { max-width: 1280px; margin: 0 auto; }
+.learning-forms { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 16px; margin: 24px 0; }
+.learning-form { display: grid; gap: 12px; margin-top: 16px; }
+.learning-form label { display: grid; gap: 6px; font-size: .86rem; }
+.learning-form input, .learning-form select { min-width: 0; width: 100%; color: inherit; background: #111; border: 1px solid #525252; padding: 10px 12px; font: inherit; border-radius: 0; color-scheme: dark; }
+.learning-form :focus-visible { outline: 2px solid #ff5757; outline-offset: 3px; }
+.learning-list { display: grid; gap: 12px; margin: 24px 0; }
+.learning-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.learning-card-heading h2 { overflow-wrap: anywhere; }
+.learning-sessions { list-style: none; margin: 12px 0; padding: 0; }
+.learning-sessions li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; border-top: 1px solid #353535; padding: 12px 0; overflow-wrap: anywhere; }
+
+.learning-form textarea { min-width: 0; width: 100%; color: inherit; background: #111; border: 1px solid #525252; padding: 10px 12px; font: inherit; border-radius: 0; resize: vertical; }
