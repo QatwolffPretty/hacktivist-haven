@@ -8,7 +8,7 @@ const updatedPassword = 'Qa-new-fixture-pass!2';
 const roles = [
   ['student', ['STUDENT']], ['admin', ['ADMIN']], ['superadmin',['SUPER_ADMIN']],
   ['tutor', ['INSTRUCTOR']], ['guardian',['GUARDIAN']], ['multi',['STUDENT','GUARDIAN']],
-  ['suspended',['STUDENT']], ['unconfirmed',['STUDENT']], ['norole',[]], ['refresh',['STUDENT']], ['tutor2',['INSTRUCTOR']], ['onboard',['STUDENT']], ['otherlearner',['STUDENT']], ['newtutor',['STUDENT']], ['tracklearner',['STUDENT']], ['tracktutor',['INSTRUCTOR']],
+  ['suspended',['STUDENT']], ['unconfirmed',['STUDENT']], ['norole',[]], ['refresh',['STUDENT']], ['tutor2',['INSTRUCTOR']], ['onboard',['STUDENT']], ['otherlearner',['STUDENT']], ['newtutor',['STUDENT']], ['tracklearner',['STUDENT']], ['tracktutor',['INSTRUCTOR']], ['billingmulti',['ADMIN','STUDENT']],
 ];
 const users = new Map(roles.map(([name, assigned], i) => {
   const id = '00000000-0000-4000-8000-' + String(i+1).padStart(12,'0');
@@ -22,6 +22,7 @@ const plans = programmes.flatMap((p,i)=>['MONTHLY','TRIAL'].map((kind,j)=>({
 const audit = [];
 const learningClasses = [], learningSessions = [], invitations = [], admissions = [], enrolments = [];
 const placements=[];
+let financeFixture=false;
 const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
 function profile(u){return {id:u.id,display_name:'QA '+u.name,account_status:u.status,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z'};}
@@ -49,6 +50,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1:54329');
   const path=url.pathname;
   try {
+    if(path==='/qa/seed-membership'&&req.method==='POST'){financeFixture=true;return json(res,200,{ok:true});}
     if(path==='/qa/seed-placements'&&req.method==='POST'){
       const learner=users.get('onboard@example.test');
       if(!admissions.some(a=>a.student_id===learner.id))admissions.push({student_id:learner.id,invitation_id:randomUUID()});
@@ -251,8 +253,13 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,isClass?visible.filter(x=>!url.searchParams.get('id')?.startsWith('eq.')||x.id===url.searchParams.get('id').slice(3)):learningSessions.filter(x=>(!url.searchParams.get('id')?.startsWith('eq.')||x.id===url.searchParams.get('id').slice(3))&&(url.searchParams.get('cancelled_at')!=='is.null'||!x.cancelled_at)&&visible.some(c=>c.id===x.class_id)&&(!url.searchParams.get('starts_at')?.startsWith('lt.')||new Date(x.starts_at)<new Date(url.searchParams.get('starts_at').slice(3)))&&(!url.searchParams.get('ends_at')?.startsWith('gt.')||new Date(x.ends_at)>new Date(url.searchParams.get('ends_at').slice(3)))&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
     }
     // Billing browser coverage uses an empty synthetic finance workspace; SQL tests exercise the lifecycle.
-    if(['/rest/v1/invoices','/rest/v1/payment_receipts','/rest/v1/payment_settings'].includes(path)){
+    if(['/rest/v1/invoices','/rest/v1/payment_receipts','/rest/v1/payment_settings','/rest/v1/qa_membership_status'].includes(path)){
       const s=session(req);if(!s||req.method!=='GET')return fail(res,403);
+      if(financeFixture&&(s.u.name==='student'||admin(s))){
+        const id='50000000-0000-4000-8000-000000000001',student=users.get('student@example.test').id;
+        if(path.endsWith('/invoices'))return json(res,200,url.searchParams.has('student_id')&&url.searchParams.get('student_id')!=='eq.'+student?[]:[{id,student_id:student,programme_name:'Breaking Barriers',billing_month:'2026-12-01',amount_sen:1500,status:'PAID',settings_id:'50000000-0000-4000-8000-000000000002'}]);
+        if(path.endsWith('/qa_membership_status'))return json(res,200,[{invoice_id:id,student_id:student,starts_at:'2026-11-30T16:00:00Z',ends_at:'2026-12-31T16:00:00Z',activated_at:'2026-12-25T06:00:00Z',state:'ACTIVE'}]);
+      }
       return json(res,200,[]);
     }
     if(['/rest/v1/membership_plans','/rest/v1/programmes','/rest/v1/catalogue_price_audit'].includes(path)){

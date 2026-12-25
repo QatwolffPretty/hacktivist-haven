@@ -486,3 +486,22 @@ test('Batch 9C-A Super Admin edits a draft, schedules and moves a future session
   await expect(other.locator('#class-roster')).toHaveCount(0);
   await other.close();
 });
+
+
+test('Batch 9C-B verified membership history displays paid term and class link',async({page,request,browser})=>{
+  await request.post('http://127.0.0.1:54329/qa/seed-membership');
+  await page.setViewportSize({width:390,height:844});
+  await login(page,'student');await expect(page).toHaveURL('/dashboard/student');
+  await page.goto('/dashboard/student/payments');
+  await expect(page.getByText('QA MEMBERSHIP / ACTIVE')).toBeVisible();
+  await expect(page.getByText(/Billing period:/)).toBeVisible();
+  await expect(page.getByText(/Verified activation:/)).toBeVisible();
+  await expect(page.getByRole('link',{name:'View my classes'})).toHaveAttribute('href','/dashboard/student/classes');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+  if(process.env.HH_CAPTURE_QA) await page.screenshot({path:'/tmp/hh-qa-membership.png',fullPage:true});
+  const other=await browser.newPage();await login(other,'otherlearner');await expect(other).toHaveURL('/dashboard/student');await other.goto('/dashboard/student/payments');
+  await expect(other.getByText('No invoices yet.')).toBeVisible();await other.close();
+  const multi=await browser.newPage();await login(multi,'billingmulti');await expect(multi).toHaveURL('/dashboard/admin');await multi.goto('/dashboard/student/payments');
+  await expect(multi.getByText('No invoices yet.')).toBeVisible();
+  await multi.goto('/dashboard/admin/payments');await expect(multi.getByText('QA MEMBERSHIP / ACTIVE')).toBeVisible();await multi.close();
+});

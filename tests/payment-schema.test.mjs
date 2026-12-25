@@ -2,7 +2,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-test('QA invoice and receipt lifecycle, isolation, immutable prices and no fulfilment',async()=>{
+test('QA invoice and receipt lifecycle, isolation, immutable prices and transactional QA membership fulfilment',async()=>{
  const d=new PGlite();await d.waitReady;
  try {
  await d.exec(`create role anon nologin;create role authenticated nologin;create schema auth;
@@ -33,6 +33,10 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and no fulfi
   await as('authenticated',learner,()=>call('claim_learning_invitation',['STUDENT']));
   await as('authenticated',root,()=>call('assign_breaking_barriers_placement',[learner,cohort,0]));
  }
+ const cohort2=(await d.query("insert into public.classes(programme_slug,title,cohort_code,preferred_window,created_by) values('special-breaking-barriers-2027','Class B','B','Morning',$1) returning id",[root])).rows[0].id;
+ const future=(await d.query("select ($1::date+interval '1 month')::date::text m",[month])).rows[0].m;
+ await d.query("insert into public.sessions(class_id,title,starts_at,ends_at,created_by) values ($1,'This month',$2::date::timestamp at time zone 'Asia/Kuala_Lumpur',($2::date+interval '1 hour') at time zone 'Asia/Kuala_Lumpur',$3),($1,'Next month',$4::date::timestamp at time zone 'Asia/Kuala_Lumpur',($4::date+interval '1 hour') at time zone 'Asia/Kuala_Lumpur',$3)",[cohort,month,root,future]);
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.classes')).rows.length,0);assert.equal((await d.query('select * from public.qa_membership_status')).rows.length,0);});
  const issue=(learner=student)=>call('qa_issue_invoice',[learner,month]);
  await as('authenticated',root,()=>assert.rejects(issue()));
  for(const actor of [admin,student,tutor,guardian])await as('authenticated',actor,()=>assert.rejects(call('qa_prepare_qr',['TEST','image/png'])));
@@ -74,14 +78,45 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and no fulfi
   assert.equal((await d.query('select * from storage.objects where name=$1',[receiptPath])).rows.length,1);
   await assert.rejects(call('qa_review_receipt',[receipt,true,1,'TEST-123','wrong amount']));
   assert.equal(await call('qa_review_receipt',[receipt,false,0,'','retry']),true);
+  assert.equal((await d.query('select * from public.qa_memberships')).rows.length,0);
  });
  await as('authenticated',student,async()=>{
   receipt=await reserve();const s=await row('payment_receipts',receipt);await upload('hh-qa-payment-receipts',s.object_path,'image/png');assert.equal(await call('qa_submit_receipt',[receipt]),true);
  });
  await as('authenticated',admin,async()=>{assert.equal(await call('qa_review_receipt',[receipt,true,1500,'TEST-123','verified']),true);assert.equal(await call('qa_review_receipt',[receipt,true,1500,'TEST-123','verified']),true);assert.equal((await row('invoices',invoice)).status,'PAID');assert.equal((await row('payment_receipts',receipt)).reviewed_by,admin);});
  assert.equal((await d.query('select count(*)::int n from public.enrolments')).rows[0].n,0);
+ assert.equal((await d.query('select count(*)::int n from public.qa_memberships')).rows[0].n,1);
+ await as('authenticated',student,async()=>{
+  const terms=(await d.query('select * from public.qa_membership_status')).rows;
+  assert.equal(terms.length,1);assert.equal(terms[0].state,'ACTIVE');
+  assert.equal((await d.query("select (starts_at at time zone 'Asia/Kuala_Lumpur')::date::text m,(ends_at at time zone 'Asia/Kuala_Lumpur')::date::text e from public.qa_memberships")).rows[0].m,month);
+  assert.equal((await d.query("select (ends_at at time zone 'Asia/Kuala_Lumpur')::date::text e from public.qa_memberships")).rows[0].e,future);
+  assert.deepEqual((await d.query('select id from public.classes')).rows.map(x=>x.id),[cohort]);
+  assert.deepEqual((await d.query('select title from public.sessions')).rows.map(x=>x.title),['This month']);
+  await assert.rejects(d.query("update public.qa_memberships set ends_at=now()+interval '1 year'"));
+  await assert.rejects(d.query('delete from public.qa_memberships'));
+  await assert.rejects(d.query('insert into public.qa_memberships(invoice_id) values($1)',[otherInvoice]));
+ });
+ await as('anon','',()=>assert.rejects(d.query('select * from public.qa_membership_status')));
+ for(const actor of [other,tutor,guardian])await as('authenticated',actor,async()=>{assert.equal((await d.query('select * from public.qa_membership_status')).rows.length,0);assert.equal((await d.query('select * from public.qa_memberships')).rows.length,0);});
+ await as('authenticated',other,async()=>assert.equal((await d.query('select * from public.classes')).rows.length,0));
+ // Renewals use the original invoice uniqueness constraint; a future paid term is not active yet.
+ const renewal=await as('authenticated',root,async()=>{const x=await call('qa_issue_invoice',[student,future]);assert.equal(await call('qa_issue_invoice',[student,future]),x);return x;});
+ const renewalReceipt=await as('authenticated',student,async()=>{const x=await reserve(renewal);const r=await row('payment_receipts',x);await upload('hh-qa-payment-receipts',r.object_path,'image/png');await call('qa_submit_receipt',[x]);return x;});
+ await as('authenticated',admin,()=>call('qa_review_receipt',[renewalReceipt,true,2000,'TEST-RENEWAL','verified']));
+ await as('authenticated',student,async()=>{assert.deepEqual((await d.query('select state from public.qa_membership_status order by starts_at')).rows.map(x=>x.state),['ACTIVE','SCHEDULED']);});
+ // Current group moves transfer the schedule entitlement, not an enrolment record.
+ await as('authenticated',root,()=>call('assign_breaking_barriers_placement',[student,cohort2,1]));
+ await as('authenticated',student,async()=>{assert.deepEqual((await d.query('select id from public.classes')).rows.map(x=>x.id),[cohort2]);assert.equal((await d.query('select * from public.sessions')).rows.length,0);});
+ // Fixture-only historical paid term: expire the current term using its dates;
+ // future renewal remains scheduled, so no schedule access remains.
+ await d.query("update public.qa_memberships set starts_at=now()-interval '2 months',ends_at=now()-interval '1 month' where invoice_id=$1",[invoice]);
+ await as('authenticated',student,async()=>{assert.deepEqual((await d.query('select state from public.qa_membership_status order by starts_at')).rows.map(x=>x.state),['EXPIRED','SCHEDULED']);assert.equal((await d.query('select * from public.classes')).rows.length,0);});
+
  await as('authenticated',student,()=>assert.rejects(reserve()));
  const receipt2=await as('authenticated',other,async()=>{const x=await reserve(otherInvoice);const r=await row('payment_receipts',x);await upload('hh-qa-payment-receipts',r.object_path,'image/png');await call('qa_submit_receipt',[x]);return x;});
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'test-123','duplicate']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');});
+ await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
+ await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
  }finally{await d.close();}
 });
