@@ -166,6 +166,13 @@ const server=http.createServer(async(req,res)=>{
         }
         return json(res,200,invitations);
       }
+      if(path.endsWith('/rpc/create_programme_draft')){
+        const d=await body(req);
+        if(!root||programmes.some(p=>p.slug===d.p_slug)||!d.p_slug.startsWith('special-')||!Number.isInteger(d.p_price_sen)||d.p_price_sen<1)return fail(res,403);
+        programmes.push({slug:d.p_slug,name:d.p_name,audience:'adult',active:false,application_closes_on:d.p_closes,planned_start_on:d.p_start});
+        plans.push({id:randomUUID(),programme_slug:d.p_slug,kind:'MONTHLY',price_sen:d.p_price_sen,active:false});
+        return json(res,200,true);
+      }
       if(path.endsWith('/rpc/claim_learning_invitation')){
         const d=await body(req);const i=invitations.find(i=>i.email===s.u.email&&i.invited_role===d.p_role&&!i.claimed_at&&!i.revoked_at&&new Date(i.expires_at)>new Date());
         if(!i)return json(res,200,false);
@@ -210,7 +217,7 @@ const server=http.createServer(async(req,res)=>{
         res.writeHead(201);return res.end();
       }
       if(req.method!=='GET')return fail(res,403);
-      return json(res,200,isClass?visible:learningSessions.filter(x=>visible.some(c=>c.id===x.class_id)&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
+      return json(res,200,isClass?visible:learningSessions.filter(x=>visible.some(c=>c.id===x.class_id)&&(!url.searchParams.get('starts_at')?.startsWith('lt.')||new Date(x.starts_at)<new Date(url.searchParams.get('starts_at').slice(3)))&&(!url.searchParams.get('ends_at')?.startsWith('gt.')||new Date(x.ends_at)>new Date(url.searchParams.get('ends_at').slice(3)))&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
     }
     if(['/rest/v1/membership_plans','/rest/v1/programmes','/rest/v1/catalogue_price_audit'].includes(path)){
       const s=session(req);if(!admin(s))return fail(res,403);
@@ -225,7 +232,7 @@ const server=http.createServer(async(req,res)=>{
         plan.price_sen=data.price_sen;
         return json(res,200,[{id:plan.id}]);
       }
-      return json(res,200,plans);
+      return json(res,200,url.searchParams.get('kind')==='eq.MONTHLY'?plans.filter(p=>p.kind==='MONTHLY'):plans);
     }
     return fail(res,404);
   } catch {return fail(res,500);}

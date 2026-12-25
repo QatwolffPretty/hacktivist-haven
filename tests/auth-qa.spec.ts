@@ -325,3 +325,40 @@ test('Batch 8C tutor marks attendance, corrects with reason, saves progress; lea
   expect((await learner.goto('/dashboard/tutor/tracking'))?.status()).toBe(404);
   await learner.close();
 });
+
+test('calendar navigates month/week and selected day on mobile',async({page,request})=>{
+  await request.post('http://127.0.0.1:54329/qa/seed-tracking');
+  await login(page,'superadmin');
+  await expect(page).toHaveURL('/dashboard/super-admin');
+  const stamp=new Date(Date.now()-2*86400000+8*3600000).toISOString().slice(0,10);
+  await page.goto('/dashboard/super-admin/classes?view=month&date='+stamp+'&day='+stamp);
+  const calendar=page.getByRole('region',{name:'Class calendar'});
+  await expect(calendar).toBeVisible();
+  await expect(calendar.locator('#day-agenda').getByText('QA past lesson',{exact:true}).first()).toBeVisible();
+  if(process.env.HH_CAPTURE_QA==='true')await calendar.screenshot({path:'/tmp/hh8d-calendar-desktop.png'});
+  await calendar.getByRole('link',{name:'Week',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Class calendar'}).locator('.hh-calendar-day')).toHaveCount(7);
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.getByRole('region',{name:'Class calendar'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  if(process.env.HH_CAPTURE_QA==='true')await calendar.screenshot({path:'/tmp/hh8d-calendar-mobile.png'});
+  await calendar.getByRole('link',{name:'Next period'}).click();
+  await expect(calendar.locator('.hh-calendar-day')).toHaveCount(7);
+});
+
+test('Super Admin can create private programme draft; Admin cannot open it',async({page,browser})=>{
+  await login(page,'superadmin');
+  await expect(page).toHaveURL('/dashboard/super-admin');
+  await page.goto('/dashboard/super-admin/programmes');
+  await expect(page.getByLabel('Programme name')).toHaveValue('Breaking Barriers: Women in Cybersecurity 2027');
+  await page.getByRole('button',{name:'CREATE PRIVATE DRAFT'}).click();
+  await expect(page.getByRole('status')).toContainText('Programme draft created');
+  const draft=page.locator('section.portal-card').filter({has:page.getByRole('heading',{name:'Breaking Barriers: Women in Cybersecurity 2027'})});
+  await expect(draft).toContainText('PRIVATE / INACTIVE');
+  await expect(draft).toContainText(/RM\s*15/);
+  const admin=await browser.newPage();
+  await login(admin,'admin');
+  await expect(admin).toHaveURL('/dashboard/admin');
+  expect((await admin.goto('/dashboard/super-admin/programmes'))?.status()).toBe(404);
+  await admin.close();
+});
