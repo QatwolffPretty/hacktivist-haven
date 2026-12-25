@@ -72,7 +72,7 @@ export default async function AdmissionsPage({params,searchParams}:{
           {!!admissions.data?.length&&<Link href="/dashboard/student/classes" className="btn secondary">MY CLASSES</Link>}
         </section>
         <section className="portal-card"><h2>Breaking Barriers 2027</h2>
-          {myPlacement.data?.length?<><h3>{myPlacement.data[0].class_title}</h3><p>{myPlacement.data[0].preferred_window}</p><p>Group planned · pending verified enrolment. A placement does not reserve a paid seat or unlock lessons.</p></>:<p>Waiting for a Super Admin to confirm your programme group.</p>}
+          {myPlacement.data?.length?<><h3>{myPlacement.data[0].class_title}</h3><p>{myPlacement.data[0].preferred_window}</p><p>Group planned · pending verified enrolment. A placement alone does not reserve a paid seat or unlock lessons. QA membership approval grants access to the assigned cohort schedule.</p></>:<p>Waiting for a Super Admin to confirm your programme group.</p>}
         </section></>:<>
           {superAdmin&&<>
             <section className="portal-card">
