@@ -15,6 +15,12 @@ import {
   isAdminRoute,
   parseSection,
 } from '@/lib/admin/policy';
+import { trackingEnabled } from '@/lib/tracking/config';
+import { trackingRoute } from '@/lib/tracking/policy';
+import { onboardingEnabled } from '@/lib/onboarding/config';
+import { admissionsRoute } from '@/lib/onboarding/policy';
+import { learningEnabled } from '@/lib/learning/config';
+import { learningRoute } from '@/lib/learning/policy';
 import { rolePreviews } from '@/lib/dashboard-previews';
 
 export const dynamic = 'force-dynamic';
@@ -142,6 +148,9 @@ export default async function DashboardRole({
                 </Link>
               ))}
 
+            {learningEnabled() && (learningRoute(route) || (onboardingEnabled() && route==='student')) && <Link href={'/dashboard/' + route + '/classes'}>Classes &amp; sessions<span>›</span></Link>}
+            {onboardingEnabled() && admissionsRoute(route) && <Link href={'/dashboard/' + route + '/admissions'}>Learning admissions<span>›</span></Link>}
+            {trackingEnabled() && trackingRoute(route) && <Link href={'/dashboard/' + route + '/tracking'}>Attendance &amp; progress<span>›</span></Link>}
             <Link href="/">
               Public website<span>↗</span>
             </Link>
