@@ -130,8 +130,14 @@ export type Database = {
       }
 
       // Provisional local schema types; regenerate from the isolated real stack before release.
+      class_schedule_audit: {
+        Row: {id:string;class_id:string;session_id:string|null;actor_id:string;action:string;reason:string;before_state:Json;after_state:Json;changed_at:string}
+        Insert: Record<string,never>
+        Update: Record<string,never>
+        Relationships: []
+      }
       classes: {
-        Row: { id: string; programme_slug: string; title: string; instructor_id: string | null; capacity: number | null; cohort_code: string | null; preferred_window: string | null; assigned_by: string | null; assigned_at: string | null; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
+        Row: { revision:number; id: string; programme_slug: string; title: string; instructor_id: string | null; capacity: number | null; cohort_code: string | null; preferred_window: string | null; assigned_by: string | null; assigned_at: string | null; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
         Insert: { id?: string; programme_slug: string; title: string; instructor_id?: string | null; capacity?: number | null; cohort_code?: string | null; preferred_window?: string | null; assigned_by?: string | null; assigned_at?: string | null; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
         Update: { id?: string; programme_slug?: string; title?: string; instructor_id?: string; capacity?: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
         ComputedFields: never
@@ -142,7 +148,7 @@ export type Database = {
         ]
       }
       sessions: {
-        Row: { id: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by: string; created_at: string }
+        Row: { revision:number; cancelled_at:string|null; cancelled_by:string|null; id: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by: string; created_at: string }
         Insert: { id?: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by?: string; created_at?: string }
         Update: { id?: string; class_id?: string; title?: string; starts_at?: string; ends_at?: string; created_by?: string; created_at?: string }
         ComputedFields: never
@@ -302,6 +308,8 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      edit_class: {Args:{p_class:string;p_expected:number;p_title:string;p_window:string|null;p_tutor:string|null;p_capacity:number|null;p_reason:string};Returns:boolean}
+      edit_session: {Args:{p_session:string;p_expected:number;p_title:string|null;p_start:string|null;p_end:string|null;p_cancel:boolean;p_reason:string};Returns:boolean}
       qa_prepare_qr: {Args:{p_payee:string;p_mime:string};Returns:string}
       qa_activate_qr: {Args:{p_id:string};Returns:boolean}
       qa_issue_invoice: {Args:{p_student:string;p_month:string};Returns:string}
