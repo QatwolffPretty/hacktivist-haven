@@ -12,6 +12,46 @@ export type Database = {
   }
   public: {
     Tables: {
+      qa_memberships: {
+        Row: {
+          activated_at: string
+          approved_receipt_id: string
+          ends_at: string
+          invoice_id: string
+          starts_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at: string
+          approved_receipt_id: string
+          ends_at: string
+          invoice_id: string
+          starts_at: string
+        }
+        Update: {
+          activated_at?: string
+          approved_receipt_id?: string
+          ends_at?: string
+          invoice_id?: string
+          starts_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qa_memberships_approved_receipt_id_fkey"
+            columns: ["approved_receipt_id"]
+            isOneToOne: true
+            referencedRelation: "payment_receipts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qa_memberships_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_settings: {
         Row: {
           id: string
@@ -305,6 +345,33 @@ export type Database = {
       }
     }
     Views: {
+      qa_membership_status: {
+        Row: {
+          activated_at: string | null
+          ends_at: string | null
+          invoice_id: string | null
+          starts_at: string | null
+          state: string | null
+          student_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "invoices_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "learner_admissions"
+            referencedColumns: ["student_id"]
+          },
+          {
+            foreignKeyName: "qa_memberships_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
