@@ -406,3 +406,12 @@
   .hh-profile-email { font-size: 11px; }
   .hh-profile-meta { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
+
+/* QA finance: private form and long invoice identifiers must fit narrow screens. */
+.hh-payments .portal-top{flex-wrap:wrap}
+.hh-payments .portal-panels{grid-template-columns:repeat(2,minmax(0,1fr));margin-block:24px}
+.hh-payments .auth-form,.hh-payments .auth-form label,.hh-payments .auth-form input,.hh-payments .auth-form select{min-width:0;max-width:100%;width:100%}
+.hh-payments .portal-card{overflow-wrap:anywhere}
+.hh-payments input[type=file]{font-size:12px}
+.hh-payments .portal-section{margin-top:24px}
+@media(max-width:700px){.hh-payments .portal-panels{grid-template-columns:minmax(0,1fr)}.hh-payments .portal-label{display:none}.hh-payments .portal-main{width:100%;padding-inline:16px}}
