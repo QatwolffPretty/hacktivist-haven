@@ -23,3 +23,6 @@ See BATCH8E_BREAKING_BARRIERS_COHORTS.md for hosted dev migration IDs and local 
 
 ## Batch 9B — QA-only DuitNow
 `20261225115944_qa_duitnow_invoices.sql`: private QR and receipt buckets, immutable monthly invoice snapshots, receipt history, guarded transactional RPCs and RLS. Applied to hosted HH-dev using the management connector; no QA rows or real payment data inserted. Provider migration history uses its own timestamp; reconcile before future CLI pushes. Do not apply it to production. See PAYMENT_LIFECYCLE.md.
+
+## Batch 9C-A — class and student management
+`20261225124404_class_management_qa.sql` adds schedule revisions, cancellation markers, an RLS-protected audit table, guarded Super Admin edit RPCs, active-session overlap prevention and planned-capacity checks. The original session uniqueness constraint is transactionally replaced by an active-only unique index so cancelled history can remain while replacement sessions use the same time. Applied to existing HH-dev on 25 December 2026 (hosted migration version `20261225124853`); pre/post verification retained 4 classes and 2 sessions, no cancelled sessions and no audit mutations. Do not reapply blindly or apply to production.
