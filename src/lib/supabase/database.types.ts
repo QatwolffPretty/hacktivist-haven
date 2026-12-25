@@ -12,6 +12,19 @@ export type Database = {
   }
   public: {
     Tables: {
+      breaking_barriers_placements: {
+        Row: {student_id:string;class_id:string;revision:number;assigned_by:string;assigned_at:string}
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      breaking_barriers_placement_events: {
+        Row: {student_id:string;revision:number;old_class_id:string|null;new_class_id:string;actor_id:string;changed_at:string}
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+
       attendance: {
         Row: { id:string; session_id:string; class_id:string; student_id:string; status:string; revision:number; marked_by:string; updated_at:string }
         Insert: { id?:string;session_id:string;class_id:string;student_id:string;status:string;revision:number;marked_by:string;updated_at?:string }
@@ -236,6 +249,9 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      assign_breaking_barriers_placement: {Args:{p_student:string;p_class:string;p_expected_revision:number};Returns:boolean}
+      my_breaking_barriers_placement: {Args:Record<PropertyKey, never>;Returns:{cohort_code:string;class_title:string;preferred_window:string}[]}
+
       assign_cohort_tutor: { Args: {p_class:string;p_tutor:string;p_capacity:number}; Returns:boolean }
       create_programme_draft: { Args: { p_slug:string; p_name:string; p_price_sen:number; p_closes:string|null; p_start:string|null }; Returns:boolean }
       learning_roster: { Args:{p_class:string};Returns:{student_id:string;display_name:string|null;enrolled_at:string}[] }
