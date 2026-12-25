@@ -14,3 +14,9 @@ Local embedded PostgreSQL tests use a synthetic auth.users table and auth.uid fu
 
 ## Batch 8C
 \`20261225030222_attendance_and_learning_progress.sql\` generated with CLI 3.7.0, depends on Batch 8B and earlier migrations. Adds composite session/class FK target, attendance and append-only attendance audit, progress revisions, a security-invoker latest view, and staff-authorized roster and recording RPCs. All new data tables enable RLS, authenticated has SELECT only; RPCs perform role/ownership and revision checks. No real data or seed inserts. Run in disposable QA first.
+
+## Batch 8D
+`20261225061733_programme_drafts.sql` extends the core catalogue with explicit audience and optional draft dates, actor and timestamp. Existing core rows are backfilled without altering prices. Special programmes are inactive and Adult-only until a separately reviewed publication/entitlement migration. Atomic Super Admin-only draft RPC inserts programme and monthly plan together. No new public or direct write grant. Embedded PostgreSQL QA is not a hosted migration approval. Reconcile the schema before any actual database write; generated Supabase types and real provider RLS acceptance remain pending.
+
+### Batch 8E dev migration reconciliation
+See BATCH8E_BREAKING_BARRIERS_COHORTS.md for hosted dev migration IDs and local versions. Do not blindly reapply already-applied migrations. Production has not been migrated.
