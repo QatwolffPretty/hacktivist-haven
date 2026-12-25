@@ -21,6 +21,13 @@ for (const [name,route] of [['student','student'],['admin','admin'],['superadmin
     await expect(page).toHaveURL('/dashboard/'+route);
     await expect(page.getByText(name+'@example.test',{exact:true})).toBeVisible();
     await expect(page.getByText('ACTIVE',{exact:true})).toBeVisible();
+    const profile=page.locator('.hh-profile');
+    const designation: Record<string,string> = {
+      student:'Foundation',admin:'Admin',superadmin:'Super Admin',tutor:'Tutor',guardian:'Guardian',
+    };
+    await expect(profile.getByRole('heading',{name:designation[name],exact:true})).toBeVisible();
+    await expect(profile.getByText('Member since (MYT)')).toBeVisible();
+    if(name==='student') await expect(profile.getByText(/not an assessed qualification/)).toBeVisible();
     const authCookies = (await context.cookies()).filter(c=>c.name.includes('auth-token'));
     expect(authCookies.length).toBeGreaterThan(0);
     expect(authCookies.every(c=>c.httpOnly&&c.sameSite==='Lax')).toBeTruthy();
@@ -385,4 +392,18 @@ test('Batch 9 Super Admin assigns a pending cohort and learner sees only own pla
   await learner.goto('/dashboard/student/classes');
   await expect(learner.getByText('Breaking Barriers — Class B',{exact:true})).toHaveCount(0);
   await learner.close();
+});
+
+test('HH profile card fits mobile and keeps rank workspace-specific',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await login(page,'multi');
+  await expect(page).toHaveURL('/dashboard/student');
+  await expect(page.locator('.hh-profile').getByRole('heading',{name:'Foundation',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  if(process.env.HH_CAPTURE_QA) await page.screenshot({path:'/tmp/hh-profile-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1440,height:900});
+  if(process.env.HH_CAPTURE_QA) await page.screenshot({path:'/tmp/hh-profile-desktop.png',fullPage:true});
+  await page.getByRole('navigation',{name:'Assigned workspaces'}).getByRole('link',{name:'Guardian'}).click();
+  await expect(page.locator('.hh-profile').getByRole('heading',{name:'Guardian',exact:true})).toBeVisible();
+  await expect(page.locator('.hh-profile').getByRole('heading',{name:'Foundation',exact:true})).toHaveCount(0);
 });
