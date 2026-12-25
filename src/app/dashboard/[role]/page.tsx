@@ -240,7 +240,7 @@ export default async function DashboardRole({
 
                 <p>
                   Your profile and roles are read from the
-                  database. Billing is not yet available. {learningEnabled() ? 'The learning schedule is enabled for review.' : 'Learning modules remain disabled.'}{' '}
+                  database. {billingEnabled()&&billingRoute(route)?'QA billing and membership history are available.':'Billing is not yet available.'} {learningEnabled() ? 'The learning schedule is enabled for review.' : 'Learning modules remain disabled.'}{' '}
 
                   {management
                     ? 'Pricing, accounts and price audit are available for review.'
