@@ -14,7 +14,7 @@ The numbering is a delivery breakdown of the original blueprint phases 0–13, n
 | 7 | QA, Super Admin activation and sign-in | Partial; user reported sign-in success; provider/security gates remain |
 | 8A–8E | Learning: classes/sessions, admissions, manual adult enrolments, attendance/progress, programme drafts, cohorts, tutor assignment and calendar | Implemented in QA; publishing/cancellations, roster, guardian workflow and resource entitlement remain |
 | 9A | Breaking Barriers private placement, calendar improvements and profile card | Placement/calendar deployed to QA; profile change tracked separately below |
-| 9B | Invoice, DuitNow configuration, private upload and manual review (Stripe deferred option) | Pending |
+| 9B | Invoice, DuitNow configuration, private upload and manual review (Stripe deferred option) | QA implementation; actual Storage HTTP and release verification pending |
 | 9C | Transactional fulfilment, paid membership, expiry/renewals, class entitlements, billing/refunds | Pending |
 | 10 | Syllabus, resource permissions, instructor operations, attendance/progress completion, guardian linkage and children's privacy | Pending |
 | 11 | Cyber Lab application-management layer; isolated runtime provider boundary | Pending; actual runtime requires separate infrastructure |

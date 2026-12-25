@@ -20,3 +20,6 @@ Local embedded PostgreSQL tests use a synthetic auth.users table and auth.uid fu
 
 ### Batch 8E dev migration reconciliation
 See BATCH8E_BREAKING_BARRIERS_COHORTS.md for hosted dev migration IDs and local versions. Do not blindly reapply already-applied migrations. Production has not been migrated.
+
+## Batch 9B — QA-only DuitNow
+`20261225115944_qa_duitnow_invoices.sql`: private QR and receipt buckets, immutable monthly invoice snapshots, receipt history, guarded transactional RPCs and RLS. Applied to hosted HH-dev using the management connector; no QA rows or real payment data inserted. Provider migration history uses its own timestamp; reconcile before future CLI pushes. Do not apply it to production. See PAYMENT_LIFECYCLE.md.
