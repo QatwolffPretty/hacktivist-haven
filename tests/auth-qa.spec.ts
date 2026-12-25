@@ -340,6 +340,7 @@ test('calendar navigates month/week and selected day on mobile',async({page,requ
   await expect(page.getByRole('region',{name:'Class calendar'}).locator('.hh-calendar-day')).toHaveCount(7);
   await page.setViewportSize({width:390,height:844});
   await expect(page.getByRole('region',{name:'Class calendar'})).toBeVisible();
+  await expect(calendar.locator('.hh-calendar-event-title').filter({hasText:'QA past lesson'}).first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   if(process.env.HH_CAPTURE_QA==='true')await calendar.screenshot({path:'/tmp/hh8d-calendar-mobile.png'});
   await calendar.getByRole('link',{name:'Next period'}).click();
@@ -361,4 +362,27 @@ test('Super Admin can create private programme draft; Admin cannot open it',asyn
   await expect(admin).toHaveURL('/dashboard/admin');
   expect((await admin.goto('/dashboard/super-admin/programmes'))?.status()).toBe(404);
   await admin.close();
+});
+
+test('Batch 9 Super Admin assigns a pending cohort and learner sees only own placement',async({page,browser,request})=>{
+  await request.post('http://127.0.0.1:54329/qa/seed-placements');
+  await login(page,'superadmin');
+  await expect(page).toHaveURL('/dashboard/super-admin');
+  await page.goto('/dashboard/super-admin/admissions');
+  const planning=page.locator('section.portal-card').filter({has:page.getByRole('heading',{name:'Breaking Barriers — Group planning'})});
+  await planning.getByLabel('Approved learner').selectOption({label:'QA onboard'});
+  await planning.getByLabel('Breaking Barriers group').selectOption({label:'Breaking Barriers — Class A'});
+  await planning.getByRole('button',{name:'ASSIGN GROUP'}).click();
+  await expect(page.getByRole('status')).toContainText('No paid access or seat reservation granted');
+  await expect(planning.getByText('Breaking Barriers — Class A · Pending enrolment')).toBeVisible();
+  await planning.getByLabel('Move group').selectOption({label:'Breaking Barriers — Class B'});
+  await planning.getByRole('button',{name:'SAVE GROUP'}).click();
+  await expect(planning.getByText('Breaking Barriers — Class B · Pending enrolment')).toBeVisible();
+  const learner=await browser.newPage(); await login(learner,'onboard');await expect(learner).toHaveURL('/dashboard/student');
+  await learner.goto('/dashboard/student/admissions');
+  await expect(learner.getByRole('heading',{name:'Breaking Barriers — Class B'})).toBeVisible();
+  await expect(learner.getByText('Group planned · pending verified enrolment.',{exact:false})).toBeVisible();
+  await learner.goto('/dashboard/student/classes');
+  await expect(learner.getByText('Breaking Barriers — Class B',{exact:true})).toHaveCount(0);
+  await learner.close();
 });

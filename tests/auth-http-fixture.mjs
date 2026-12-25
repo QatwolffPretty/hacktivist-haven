@@ -21,6 +21,7 @@ const plans = programmes.flatMap((p,i)=>['MONTHLY','TRIAL'].map((kind,j)=>({
 })));
 const audit = [];
 const learningClasses = [], learningSessions = [], invitations = [], admissions = [], enrolments = [];
+const placements=[];
 const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
 function profile(u){return {id:u.id,display_name:'QA '+u.name,account_status:u.status,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z'};}
@@ -48,6 +49,12 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1:54329');
   const path=url.pathname;
   try {
+    if(path==='/qa/seed-placements'&&req.method==='POST'){
+      const learner=users.get('onboard@example.test');
+      if(!admissions.some(a=>a.student_id===learner.id))admissions.push({student_id:learner.id,invitation_id:randomUUID()});
+      for(const code of ['A','B']) if(!learningClasses.some(c=>c.cohort_code===code)) learningClasses.push({id:randomUUID(),title:'Breaking Barriers — Class '+code,programme_slug:'special-breaking-barriers-2027',cohort_code:code,preferred_window:'QA only',instructor_id:null,capacity:null,manual_enrolment_allowed:false});
+      return json(res,200,{ok:true});
+    }
     if(path==='/qa/seed-tracking'&&req.method==='POST'){
       const learner=users.get('tracklearner@example.test'),tutor=users.get('tracktutor@example.test');
       const c={id:randomUUID(),title:'QA tracking cohort',programme_slug:'adult',instructor_id:tutor.id,capacity:2,manual_enrolment_allowed:true};
@@ -153,7 +160,7 @@ const server=http.createServer(async(req,res)=>{
       }
       return json(res,200,'saved');
     }
-    if(path==='/rest/v1/learning_invitations'||path==='/rest/v1/learner_admissions'||path==='/rest/v1/enrolments'||path.startsWith('/rest/v1/rpc/')){
+    if(path==='/rest/v1/learning_invitations'||path==='/rest/v1/learner_admissions'||path==='/rest/v1/enrolments'||path==='/rest/v1/breaking_barriers_placements'||path.startsWith('/rest/v1/rpc/')){
       const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
       const root=s.u.assigned.includes('SUPER_ADMIN');
       if(path.endsWith('/learning_invitations')){
@@ -165,6 +172,20 @@ const server=http.createServer(async(req,res)=>{
           res.writeHead(201);return res.end();
         }
         return json(res,200,invitations);
+      }
+      if(path.endsWith('/breaking_barriers_placements'))return json(res,200,admin(s)?placements:[]);
+      if(path.endsWith('/rpc/assign_breaking_barriers_placement')){
+        const d=await body(req), old=placements.find(x=>x.student_id===d.p_student);
+        if(!root||!admissions.some(a=>a.student_id===d.p_student)||!learningClasses.some(c=>c.id===d.p_class&&c.cohort_code))return fail(res,403);
+        if((old?.revision??0)!==d.p_expected_revision)return json(res,200,false);
+        if(old?.class_id===d.p_class)return json(res,200,true);
+        const item={student_id:d.p_student,class_id:d.p_class,revision:d.p_expected_revision+1,assigned_at:new Date().toISOString()};
+        if(old)Object.assign(old,item);else placements.push(item);
+        return json(res,200,true);
+      }
+      if(path.endsWith('/rpc/my_breaking_barriers_placement')){
+        const p=placements.find(p=>p.student_id===s.u.id), c=p&&learningClasses.find(c=>c.id===p.class_id);
+        return json(res,200,c?[{cohort_code:c.cohort_code,class_title:c.title,preferred_window:c.preferred_window}]:[]);
       }
       if(path.endsWith('/rpc/create_programme_draft')){
         const d=await body(req);
@@ -202,7 +223,7 @@ const server=http.createServer(async(req,res)=>{
       const s=session(req); if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
       const isClass=path.endsWith('classes');
       const accessible=admin(s)?learningClasses:learningClasses.filter(c=>(s.u.assigned.includes('INSTRUCTOR')&&c.instructor_id===s.u.id)||(s.u.assigned.includes('STUDENT')&&enrolments.some(e=>e.class_id===c.id&&e.student_id===s.u.id)));
-      const visible=url.searchParams.get('manual_enrolment_allowed')==='eq.true'?accessible.filter(c=>c.manual_enrolment_allowed):accessible;
+      const visible=url.searchParams.get('manual_enrolment_allowed')==='eq.true'?accessible.filter(c=>c.manual_enrolment_allowed):url.searchParams.get('programme_slug')==='eq.special-breaking-barriers-2027'?accessible.filter(c=>c.programme_slug==='special-breaking-barriers-2027'&&c.cohort_code):accessible;
       if(req.method==='POST'){
         if(!admin(s))return fail(res,403);
         const data=await body(req);
