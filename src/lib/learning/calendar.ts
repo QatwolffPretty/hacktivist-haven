@@ -26,7 +26,7 @@ export function calendarPeriod(viewValue: unknown, dateValue: unknown, now = new
   const end = view==='week'?shiftDay(first,7):shiftDay(monday(shiftDay(nextMonth,-1)),7);
   const days: string[] = [];
   for(let day=first; day<end;day=shiftDay(day,1)) days.push(day);
-  return {view,anchor,today,days,first,end,startInstant:instant(first),endInstant:instant(end),
+  return {now:now.getTime(),view,anchor,today,days,first,end,startInstant:instant(first),endInstant:instant(end),
     previous:view==='week'?shiftDay(first,-7):prevMonth,next:view==='week'?end:nextMonth};
 }
 export type CalendarSession = {id:string;title:string;classTitle:string;classLabel?:string;programme:string;starts_at:string;ends_at:string};
