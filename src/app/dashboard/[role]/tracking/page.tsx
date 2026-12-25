@@ -33,7 +33,7 @@ export default async function TrackingPage({params,searchParams}:{params:Promise
  const classId=query.class===undefined?list[0]?.id:parseUuid(query.class);
  if(query.class!==undefined&&(!classId||(!classes.error&&!list.some(c=>c.id===classId))))notFound();
  const roster=classId&&!student?await client.rpc('learning_roster',{p_class:classId}):{data:[],error:null};
- const sessionList=classId?await client.from('sessions').select('id,title,starts_at').eq('class_id',classId).order('starts_at',{ascending:false}).order('id').limit(101):{data:[],error:null};
+ const sessionList=classId?await client.from('sessions').select('id,title,starts_at').eq('class_id',classId).is('cancelled_at',null).order('starts_at',{ascending:false}).order('id').limit(101):{data:[],error:null};
  const sessions=(sessionList.data??[]).slice(0,100);
  const sessionId=query.session===undefined?sessions[0]?.id:parseUuid(query.session);
  const studentId=student?result.account.id:query.learner===undefined?roster.data?.[0]?.student_id:parseUuid(query.learner);
