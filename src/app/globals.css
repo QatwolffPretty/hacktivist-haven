@@ -248,15 +248,17 @@
 .hh-calendar-weekday { color:#b7b7b7; text-align:center; font-size:.72rem; padding:8px 0; font-family:var(--font-mono),monospace; }
 .hh-calendar-day { min-width:0; min-height:108px; padding:7px; display:flex; flex-direction:column; gap:5px; border:1px solid #313131; background:#101010; text-decoration:none; overflow:hidden; }
 .hh-calendar-day:hover { border-color:#a64444; }
+.hh-calendar-day.has-sessions { border-color:#763838; background:#1a1111; }
 .hh-calendar-day.is-outside { background:#0a0a0a; color:#888; }
 .hh-calendar-day.is-selected { border-color:#e45050; background:#201112; }
 .hh-calendar-day.is-today .hh-calendar-date { color:#ff9999; font-weight:700; }
 .hh-calendar-date { font: .85rem var(--font-mono),monospace; }
 .hh-calendar-event { display:flex; flex-direction:column; gap:2px; border-left:2px solid #e45050; padding:4px; background:#382021; color:#ffd9d9; font-size:.7rem; overflow:hidden; }
 .hh-calendar-event time { font-family:var(--font-mono),monospace; color:#ffacac; white-space:nowrap; }
-.hh-calendar-event span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hh-calendar-event span { min-width:0; overflow-wrap:anywhere; }
+.hh-calendar-event-class { font-weight:700; }
+.hh-calendar-event-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .hh-calendar-more { font-size:.68rem; color:#bbb; }
-.hh-calendar-mobile-count { display:none; }
 .hh-calendar-agenda { border-top:1px solid #383838; padding-top:18px; margin-top:18px; }
 .hh-calendar-agenda h3 { margin-top:0; font-size:1rem; }
 .hh-calendar-agenda ul { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
@@ -269,8 +271,10 @@
  .hh-calendar-controls { width:100%; gap:5px; }
  .hh-calendar-controls a { padding:8px; }
  .hh-calendar-grid { gap:2px; }
- .hh-calendar-day { min-height:54px; padding:5px; align-items:center; justify-content:center; }
- .hh-calendar-event,.hh-calendar-more { display:none; }
- .hh-calendar-mobile-count { display:block; color:#ffb2b2; background:#38191a; font-size:.7rem; padding:1px 5px; }
+ .hh-calendar-day { min-height:70px; padding:3px; align-items:stretch; justify-content:flex-start; gap:3px; }
+ .hh-calendar-event { padding:3px 2px; border-left-width:1px; font-size:.625rem; line-height:1.2; gap:2px; }
+ .hh-calendar-event time { display:none; }
+ .hh-calendar-event-class { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+ .hh-calendar-more { font-size:.6rem; overflow-wrap:anywhere; }
  .hh-calendar-weekday { font-size:.65rem; }
 }
