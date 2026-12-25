@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import type { Metadata } from 'next';
 import { Brand } from '@/components/brand';
 import { readAccount } from '@/lib/auth/account';
@@ -66,6 +67,17 @@ export default async function DashboardRole({
   )!;
 
   const config = rolePreviews[roleRoutes[role]];
+  // Role is read from protected user_roles and checked above, never user metadata.
+  // Foundation is the entry designation, not assessed attainment.
+  const isLearner = role === 'STUDENT';
+  const rank = isLearner ? 'Foundation' : roleLabels[role];
+  const displayName = account.profile.display_name?.trim() || 'Your profile';
+  const date = new Date(account.profile.created_at);
+  const joined = Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat('en-MY', {
+        dateStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur',
+      }).format(date)
+    : 'Unavailable';
   const query = await searchParams;
   const section = parseSection(query.section);
 
@@ -175,34 +187,48 @@ export default async function DashboardRole({
                 Signed in to your authorised HH workspace.
               </p>
 
-              <section className="portal-card account-panel">
-                <p className="eyebrow">ACCOUNT</p>
-
-                <h2>
-                  {account.profile.display_name ||
-                    'Your profile'}
-                </h2>
-
-                <dl className="account-details">
-                  <div>
-                    <dt>Verified email</dt>
-                    <dd>{account.email}</dd>
+              <section className="hh-profile" aria-labelledby="hh-profile-name">
+                <div className="hh-profile-identity">
+                  <div className="hh-profile-header">
+                    <span>HACKTIVIST HAVEN / PROFILE</span>
+                    <span className="hh-profile-status">
+                      <span aria-hidden="true" />
+                      {account.profile.account_status}
+                    </span>
                   </div>
-
-                  <div>
-                    <dt>Account status</dt>
-                    <dd>{account.profile.account_status}</dd>
+                  <div className="hh-profile-person">
+                    <div className="hh-profile-emblem" aria-hidden="true">
+                      <Image src="/brand/hh.png" alt="" width={96} height={89} />
+                    </div>
+                    <div className="hh-profile-name">
+                      <h2 id="hh-profile-name">{displayName}</h2>
+                      <span className="hh-profile-email">{account.email}</span>
+                      <span className="hh-profile-role">{roleLabels[role]}</span>
+                    </div>
                   </div>
-
-                  <div>
-                    <dt>Assigned roles</dt>
-                    <dd>
-                      {account.roles
-                        .map((r) => roleLabels[r])
-                        .join(', ')}
-                    </dd>
+                  <dl className="hh-profile-meta">
+                    <div>
+                      <dt>Member since (MYT)</dt>
+                      <dd>{joined}</dd>
+                    </div>
+                    <div>
+                      <dt>Assigned roles</dt>
+                      <dd>{account.roles.map((r) => roleLabels[r]).join(', ')}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <div className="hh-profile-rank">
+                  <p className="hh-profile-rank-label">{isLearner ? 'LEARNING RANK' : 'ROLE DESIGNATION'}</p>
+                  <div className="hh-profile-rank-mark" aria-hidden="true">
+                    <span /><span /><span />
                   </div>
-                </dl>
+                  <h3>{rank}</h3>
+                  <p className="hh-profile-rank-note">
+                    {isLearner
+                      ? 'Entry tier · not an assessed qualification. Rank progression is not yet available.'
+                      : 'Based on your verified workspace permissions.'}
+                  </p>
+                </div>
               </section>
 
               <section className="portal-card wide">
