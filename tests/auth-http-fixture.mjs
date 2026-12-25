@@ -52,7 +52,7 @@ const server=http.createServer(async(req,res)=>{
     if(path==='/qa/seed-placements'&&req.method==='POST'){
       const learner=users.get('onboard@example.test');
       if(!admissions.some(a=>a.student_id===learner.id))admissions.push({student_id:learner.id,invitation_id:randomUUID()});
-      for(const code of ['A','B']) if(!learningClasses.some(c=>c.cohort_code===code)) learningClasses.push({id:randomUUID(),title:'Breaking Barriers — Class '+code,programme_slug:'special-breaking-barriers-2027',cohort_code:code,preferred_window:'QA only',instructor_id:null,capacity:null,manual_enrolment_allowed:false});
+      for(const code of ['A','B']) if(!learningClasses.some(c=>c.cohort_code===code)) learningClasses.push({revision:0,id:randomUUID(),title:'Breaking Barriers — Class '+code,programme_slug:'special-breaking-barriers-2027',cohort_code:code,preferred_window:'QA only',instructor_id:null,capacity:null,manual_enrolment_allowed:false});
       return json(res,200,{ok:true});
     }
     if(path==='/qa/seed-tracking'&&req.method==='POST'){
@@ -60,7 +60,7 @@ const server=http.createServer(async(req,res)=>{
       const c={id:randomUUID(),title:'QA tracking cohort',programme_slug:'adult',instructor_id:tutor.id,capacity:2,manual_enrolment_allowed:true};
       learningClasses.push(c);admissions.push({student_id:learner.id,invitation_id:randomUUID()});
       enrolments.push({id:randomUUID(),class_id:c.id,student_id:learner.id,seat_no:1,created_at:new Date(Date.now()-3*86400000).toISOString()});
-      learningSessions.push({id:randomUUID(),class_id:c.id,title:'QA past lesson',starts_at:new Date(Date.now()-2*86400000).toISOString(),ends_at:new Date(Date.now()-86400000).toISOString()});
+      learningSessions.push({revision:0,cancelled_at:null,id:randomUUID(),class_id:c.id,title:'QA past lesson',starts_at:new Date(Date.now()-2*86400000).toISOString(),ends_at:new Date(Date.now()-86400000).toISOString()});
       return json(res,200,{classId:c.id});
     }
     if (path==='/qa/health') return json(res,200,{ready:true});
@@ -163,6 +163,16 @@ const server=http.createServer(async(req,res)=>{
     if(path==='/rest/v1/learning_invitations'||path==='/rest/v1/learner_admissions'||path==='/rest/v1/enrolments'||path==='/rest/v1/breaking_barriers_placements'||path.startsWith('/rest/v1/rpc/')){
       const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
       const root=s.u.assigned.includes('SUPER_ADMIN');
+      if(path.endsWith('/rpc/edit_class')||path.endsWith('/rpc/edit_session')){
+        const d=await body(req), cls=path.endsWith('/rpc/edit_class');
+        if(!root)return fail(res,403);
+        const item=(cls?learningClasses:learningSessions).find(x=>x.id===(cls?d.p_class:d.p_session));
+        if(!item||(item.revision??0)!==d.p_expected)return json(res,200,false);
+        if(cls)Object.assign(item,{title:d.p_title,preferred_window:d.p_window,instructor_id:d.p_tutor,capacity:d.p_capacity});
+        else if(d.p_cancel)item.cancelled_at=new Date().toISOString();
+        else Object.assign(item,{title:d.p_title,starts_at:d.p_start,ends_at:d.p_end});
+        item.revision=(item.revision??0)+1;return json(res,200,true);
+      }
       if(path.endsWith('/learning_invitations')){
         if(!root)return fail(res,403);
         if(req.method==='POST'){
@@ -230,15 +240,15 @@ const server=http.createServer(async(req,res)=>{
         if(isClass){
           const u=[...users.values()].find(u=>u.id===data.instructor_id);
           if(!u||!u.assigned.includes('INSTRUCTOR')||!u.confirmed||u.status!=='ACTIVE')return fail(res);
-          learningClasses.push({id:randomUUID(),...data,created_at:new Date().toISOString(),created_by:s.u.id});
+          learningClasses.push({revision:0,id:randomUUID(),...data,created_at:new Date().toISOString(),created_by:s.u.id});
         }else{
           if(!learningClasses.some(c=>c.id===data.class_id)||data.ends_at<=data.starts_at||learningSessions.some(x=>x.class_id===data.class_id&&x.starts_at===data.starts_at))return fail(res);
-          learningSessions.push({id:randomUUID(),...data,created_at:new Date().toISOString(),created_by:s.u.id});
+          learningSessions.push({revision:0,cancelled_at:null,id:randomUUID(),...data,created_at:new Date().toISOString(),created_by:s.u.id});
         }
         res.writeHead(201);return res.end();
       }
       if(req.method!=='GET')return fail(res,403);
-      return json(res,200,isClass?visible:learningSessions.filter(x=>visible.some(c=>c.id===x.class_id)&&(!url.searchParams.get('starts_at')?.startsWith('lt.')||new Date(x.starts_at)<new Date(url.searchParams.get('starts_at').slice(3)))&&(!url.searchParams.get('ends_at')?.startsWith('gt.')||new Date(x.ends_at)>new Date(url.searchParams.get('ends_at').slice(3)))&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
+      return json(res,200,isClass?visible.filter(x=>!url.searchParams.get('id')?.startsWith('eq.')||x.id===url.searchParams.get('id').slice(3)):learningSessions.filter(x=>(!url.searchParams.get('id')?.startsWith('eq.')||x.id===url.searchParams.get('id').slice(3))&&(url.searchParams.get('cancelled_at')!=='is.null'||!x.cancelled_at)&&visible.some(c=>c.id===x.class_id)&&(!url.searchParams.get('starts_at')?.startsWith('lt.')||new Date(x.starts_at)<new Date(url.searchParams.get('starts_at').slice(3)))&&(!url.searchParams.get('ends_at')?.startsWith('gt.')||new Date(x.ends_at)>new Date(url.searchParams.get('ends_at').slice(3)))&&(!url.searchParams.has('class_id')||url.searchParams.get('class_id')==='eq.'+x.class_id||url.searchParams.get('class_id').startsWith('in.(')&&url.searchParams.get('class_id').slice(4,-1).split(',').includes(x.class_id))));
     }
     // Billing browser coverage uses an empty synthetic finance workspace; SQL tests exercise the lifecycle.
     if(['/rest/v1/invoices','/rest/v1/payment_receipts','/rest/v1/payment_settings'].includes(path)){
