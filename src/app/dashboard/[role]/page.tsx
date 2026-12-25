@@ -19,7 +19,7 @@ import { trackingEnabled } from '@/lib/tracking/config';
 import { trackingRoute } from '@/lib/tracking/policy';
 import { onboardingEnabled } from '@/lib/onboarding/config';
 import { admissionsRoute } from '@/lib/onboarding/policy';
-import { learningEnabled } from '@/lib/learning/config';
+import { learningEnabled, programmeDraftsEnabled } from '@/lib/learning/config';
 import { learningRoute } from '@/lib/learning/policy';
 import { rolePreviews } from '@/lib/dashboard-previews';
 
@@ -148,6 +148,7 @@ export default async function DashboardRole({
                 </Link>
               ))}
 
+            {management && route==='super-admin' && programmeDraftsEnabled() && <Link href='/dashboard/super-admin/programmes'>Programmes<span>›</span></Link>}
             {learningEnabled() && (learningRoute(route) || (onboardingEnabled() && route==='student')) && <Link href={'/dashboard/' + route + '/classes'}>Classes &amp; sessions<span>›</span></Link>}
             {onboardingEnabled() && admissionsRoute(route) && <Link href={'/dashboard/' + route + '/admissions'}>Learning admissions<span>›</span></Link>}
             {trackingEnabled() && trackingRoute(route) && <Link href={'/dashboard/' + route + '/tracking'}>Attendance &amp; progress<span>›</span></Link>}
@@ -211,8 +212,7 @@ export default async function DashboardRole({
 
                 <p>
                   Your profile and roles are read from the
-                  database. Learning and billing modules
-                  are not yet available.{' '}
+                  database. Billing is not yet available. {learningEnabled() ? 'The learning schedule is enabled for review.' : 'Learning modules remain disabled.'}{' '}
 
                   {management
                     ? 'Pricing, accounts and price audit are available for review.'
