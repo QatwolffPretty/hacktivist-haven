@@ -66,3 +66,19 @@ export async function enrolStudent(form: FormData) {
   } catch {}
   redirect(path+notice);
 }
+
+export async function assignBreakingBarriersPlacement(form: FormData) {
+  const path = await requireRole('super-admin');
+  const classId = parseUuid(form.get('classId'));
+  const studentId = parseUuid(form.get('studentId'));
+  const raw = form.get('revision');
+  const revision = typeof raw==='string' && /^\d{1,9}$/.test(raw) ? Number(raw) : -1;
+  if (!classId || !studentId || revision<0) redirect(path+'invalid');
+  let notice='failed';
+  try {
+    const client=await createClient();
+    const {data,error}=await client.rpc('assign_breaking_barriers_placement',{p_student:studentId,p_class:classId,p_expected_revision:revision});
+    if(!error)notice=data===true?'placement-saved':'placement-conflict';
+  } catch {}
+  redirect(path+notice);
+}
