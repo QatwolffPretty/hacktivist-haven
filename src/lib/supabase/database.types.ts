@@ -65,8 +65,8 @@ export type Database = {
 
       // Provisional local schema types; regenerate from the isolated real stack before release.
       classes: {
-        Row: { id: string; programme_slug: string; title: string; instructor_id: string; capacity: number; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
-        Insert: { id?: string; programme_slug: string; title: string; instructor_id: string; capacity: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
+        Row: { id: string; programme_slug: string; title: string; instructor_id: string | null; capacity: number | null; cohort_code: string | null; preferred_window: string | null; assigned_by: string | null; assigned_at: string | null; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
+        Insert: { id?: string; programme_slug: string; title: string; instructor_id?: string | null; capacity?: number | null; cohort_code?: string | null; preferred_window?: string | null; assigned_by?: string | null; assigned_at?: string | null; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
         Update: { id?: string; programme_slug?: string; title?: string; instructor_id?: string; capacity?: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
         ComputedFields: never
         Relationships: [
@@ -180,12 +180,22 @@ export type Database = {
           active: boolean
           name: string
           slug: string
+          audience: string
+          application_closes_on: string | null
+          planned_start_on: string | null
+          created_by: string | null
+          created_at: string | null
         }
         ComputedFields: never
         Insert: {
           active?: boolean
           name: string
           slug: string
+          audience: string
+          application_closes_on?: string | null
+          planned_start_on?: string | null
+          created_by?: string | null
+          created_at?: string | null
         }
         Update: {
           active?: boolean
@@ -226,6 +236,8 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      assign_cohort_tutor: { Args: {p_class:string;p_tutor:string;p_capacity:number}; Returns:boolean }
+      create_programme_draft: { Args: { p_slug:string; p_name:string; p_price_sen:number; p_closes:string|null; p_start:string|null }; Returns:boolean }
       learning_roster: { Args:{p_class:string};Returns:{student_id:string;display_name:string|null;enrolled_at:string}[] }
       record_attendance: { Args:{p_session:string;p_student:string;p_status:string;p_expected:number;p_reason:string};Returns:string }
       record_learning_progress: { Args:{p_class:string;p_student:string;p_percent:number;p_feedback:string;p_expected:number};Returns:string }

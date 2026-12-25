@@ -41,3 +41,7 @@ Role claim is scoped to STUDENT/INSTRUCTOR, never Admin or Super Admin; SQL deri
 | guardian-only, inactive, unverified, anon | denied | denied | denied | denied |
 
 All principals forbidden direct INSERT/UPDATE/DELETE against tracking tables; verified staff can use controlled RPCs only. Unrelated tutor denied. Private audit reasons are not exposed to students. No guardian linkage or child enrolment.
+
+## Batch 8D — calendar and programme drafts
+- Calendar inherits classes/sessions RLS: Admin/Super Admin all permitted records, tutor assigned classes, approved learner own enrolled classes; guardian-only and anonymous denied. No new data grant.
+- Programme draft creation: active verified Super Admin only, guarded by server route/action and database RPC. Admin can view/edit existing permitted prices via the pre-existing price workflow, not create new drafts. Anonymous/ordinary user cannot read inactive programme/plan, and all client direct catalogue insert/delete remains forbidden. No draft access can activate membership or override student verification. Programme publication remains forbidden for special drafts under this migration.

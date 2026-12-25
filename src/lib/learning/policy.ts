@@ -7,7 +7,7 @@ export function titleValue(value: unknown) {
   return name.length >= 1 && name.length <= 120 ? name : null;
 }
 export function programmeValue(value: unknown) {
-  return value === 'adult' || value === 'student' || value === 'kids' ? value : null;
+  return typeof value==='string' && (['adult','student','kids'].includes(value)||(value.length<=64&&/^special-[a-z0-9]+(-[a-z0-9]+)*$/.test(value))) ? value : null;
 }
 export function capacityValue(value: unknown) {
   if (typeof value !== 'string' || !/^\d{1,3}$/.test(value)) return null;
