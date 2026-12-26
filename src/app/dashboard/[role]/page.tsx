@@ -1,6 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import type { Metadata } from 'next';
+import { createClient } from '@/lib/supabase/server';
 import { Brand } from '@/components/brand';
 import { readAccount } from '@/lib/auth/account';
 import {
@@ -15,6 +17,13 @@ import {
   isAdminRoute,
   parseSection,
 } from '@/lib/admin/policy';
+import { trackingEnabled } from '@/lib/tracking/config';
+import { trackingRoute } from '@/lib/tracking/policy';
+import { onboardingEnabled } from '@/lib/onboarding/config';
+import { admissionsRoute } from '@/lib/onboarding/policy';
+import { learningEnabled, programmeDraftsEnabled, learningWorkspaceEnabled } from '@/lib/learning/config';
+import { learningRoute } from '@/lib/learning/policy';
+import { billingEnabled, billingRoute, manualPaymentSurfaceEnabled } from '@/lib/billing/config';
 import { rolePreviews } from '@/lib/dashboard-previews';
 
 export const dynamic = 'force-dynamic';
@@ -60,6 +69,18 @@ export default async function DashboardRole({
   )!;
 
   const config = rolePreviews[roleRoutes[role]];
+  // Role is read from protected user_roles and checked above, never user metadata.
+  // Foundation is the entry designation, not assessed attainment.
+  const isLearner = role === 'STUDENT';
+  const rankResult = isLearner && learningWorkspaceEnabled() ? await (await createClient()).rpc('my_learning_rank') : null;
+  const rank = isLearner ? (rankResult?.error ? 'Unavailable' : rankResult?.data ?? 'Foundation') : roleLabels[role];
+  const displayName = account.profile.display_name?.trim() || 'Your profile';
+  const date = new Date(account.profile.created_at);
+  const joined = Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat('en-MY', {
+        dateStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur',
+      }).format(date)
+    : 'Unavailable';
   const query = await searchParams;
   const section = parseSection(query.section);
 
@@ -142,6 +163,18 @@ export default async function DashboardRole({
                 </Link>
               ))}
 
+            {management && route==='super-admin' && programmeDraftsEnabled() && <Link href='/dashboard/super-admin/programmes'>Programmes<span>›</span></Link>}
+            {learningEnabled() && (learningRoute(route) || (onboardingEnabled() && route==='student')) && <Link href={'/dashboard/' + route + '/classes'}>Classes &amp; sessions<span>›</span></Link>}
+            {onboardingEnabled() && admissionsRoute(route) && <Link href={'/dashboard/' + route + '/admissions'}>Learning admissions<span>›</span></Link>}
+            {learningWorkspaceEnabled() && <Link href={'/dashboard/'+route+'/learning'}>{route==='guardian'?'Linked learners':'Syllabus & resources'}<span>›</span></Link>}
+            {learningWorkspaceEnabled() && route!=='guardian' && <Link href={'/dashboard/'+route+'/labs'}>Cyber Lab<span>›</span></Link>}
+            {learningWorkspaceEnabled() && <Link href={'/dashboard/'+route+'/assessments'}>Assessments & certificates<span>›</span></Link>}
+            {learningWorkspaceEnabled() && route!=='guardian' && <Link href={'/dashboard/'+route+'/events'}>Events & CTF<span>›</span></Link>}
+            {learningWorkspaceEnabled() && <Link href={'/dashboard/'+route+'/notifications'}>Notifications<span>›</span></Link>}
+            {learningWorkspaceEnabled() && ['super-admin','admin'].includes(route) && <Link href={'/dashboard/'+route+'/reports'}>Reports & analytics<span>›</span></Link>}
+            {trackingEnabled() && trackingRoute(route) && <Link href={'/dashboard/' + route + '/tracking'}>Attendance &amp; progress<span>›</span></Link>}
+            {billingEnabled() && billingRoute(route) && <Link href={'/dashboard/'+route+'/payments'}>Payments &amp; invoices<span>›</span></Link>}
+            {manualPaymentSurfaceEnabled() && billingRoute(route) && <Link href={'/dashboard/'+route+'/reconciliation'}>Recorded payments<span>›</span></Link>}
             <Link href="/">
               Public website<span>↗</span>
             </Link>
@@ -165,34 +198,48 @@ export default async function DashboardRole({
                 Signed in to your authorised HH workspace.
               </p>
 
-              <section className="portal-card account-panel">
-                <p className="eyebrow">ACCOUNT</p>
-
-                <h2>
-                  {account.profile.display_name ||
-                    'Your profile'}
-                </h2>
-
-                <dl className="account-details">
-                  <div>
-                    <dt>Verified email</dt>
-                    <dd>{account.email}</dd>
+              <section className="hh-profile" aria-labelledby="hh-profile-name">
+                <div className="hh-profile-identity">
+                  <div className="hh-profile-header">
+                    <span>HACKTIVIST HAVEN / PROFILE</span>
+                    <span className="hh-profile-status">
+                      <span aria-hidden="true" />
+                      {account.profile.account_status}
+                    </span>
                   </div>
-
-                  <div>
-                    <dt>Account status</dt>
-                    <dd>{account.profile.account_status}</dd>
+                  <div className="hh-profile-person">
+                    <div className="hh-profile-emblem" aria-hidden="true">
+                      <Image src="/brand/hh.png" alt="" width={96} height={89} />
+                    </div>
+                    <div className="hh-profile-name">
+                      <h2 id="hh-profile-name">{displayName}</h2>
+                      <span className="hh-profile-email">{account.email}</span>
+                      <span className="hh-profile-role">{roleLabels[role]}</span>
+                    </div>
                   </div>
-
-                  <div>
-                    <dt>Assigned roles</dt>
-                    <dd>
-                      {account.roles
-                        .map((r) => roleLabels[r])
-                        .join(', ')}
-                    </dd>
+                  <dl className="hh-profile-meta">
+                    <div>
+                      <dt>Member since (MYT)</dt>
+                      <dd>{joined}</dd>
+                    </div>
+                    <div>
+                      <dt>Assigned roles</dt>
+                      <dd>{account.roles.map((r) => roleLabels[r]).join(', ')}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <div className="hh-profile-rank">
+                  <p className="hh-profile-rank-label">{isLearner ? 'LEARNING RANK' : 'ROLE DESIGNATION'}</p>
+                  <div className="hh-profile-rank-mark" aria-hidden="true">
+                    <span /><span /><span />
                   </div>
-                </dl>
+                  <h3>{rank}</h3>
+                  <p className="hh-profile-rank-note">
+                    {isLearner
+                      ? 'Learning tier based on valid class certificates. Not an external accreditation.'
+                      : 'Based on your verified workspace permissions.'}
+                  </p>
+                </div>
               </section>
 
               <section className="portal-card wide">
@@ -202,8 +249,7 @@ export default async function DashboardRole({
 
                 <p>
                   Your profile and roles are read from the
-                  database. Learning and billing modules
-                  are not yet available.{' '}
+                  database. {billingEnabled()&&billingRoute(route)?'QA billing and membership history are available.':'Billing is not yet available.'} {learningEnabled() ? 'The learning schedule is enabled for review.' : 'Learning modules remain disabled.'}{' '}
 
                   {management
                     ? 'Pricing, accounts and price audit are available for review.'

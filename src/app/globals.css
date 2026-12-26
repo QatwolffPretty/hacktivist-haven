@@ -220,3 +220,208 @@
   margin-top: 18px;
   font: 12px var(--mono);
 }
+
+/* Learning administration: responsive and consistent with existing portal. */
+.learning-main { max-width: 1280px; margin: 0 auto; }
+.learning-forms { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 16px; margin: 24px 0; }
+.learning-form { display: grid; gap: 12px; margin-top: 16px; }
+.learning-form label { display: grid; gap: 6px; font-size: .86rem; }
+.learning-form input, .learning-form select { min-width: 0; width: 100%; color: inherit; background: #111; border: 1px solid #525252; padding: 10px 12px; font: inherit; border-radius: 0; color-scheme: dark; }
+.learning-form :focus-visible { outline: 2px solid #ff5757; outline-offset: 3px; }
+.learning-list { display: grid; gap: 12px; margin: 24px 0; }
+.learning-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.learning-card-heading h2 { overflow-wrap: anywhere; }
+.learning-sessions { list-style: none; margin: 12px 0; padding: 0; }
+.learning-sessions li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; border-top: 1px solid #353535; padding: 12px 0; overflow-wrap: anywhere; }
+
+.learning-form textarea { min-width: 0; width: 100%; color: inherit; background: #111; border: 1px solid #525252; padding: 10px 12px; font: inherit; border-radius: 0; resize: vertical; }
+
+/* HH schedule: red technical grid, independent agenda on small screens. */
+.hh-calendar { margin: 24px 0; min-width: 0; }
+.hh-calendar-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
+.hh-calendar-head h2 { margin: 6px 0 0; font-size:clamp(1.2rem,2.6vw,1.75rem); }
+.hh-calendar-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.hh-calendar-controls a { padding:8px 10px; border:1px solid #414141; text-decoration:none; font-family:var(--font-mono),monospace; font-size:.8rem; }
+.hh-calendar-toggle { display:flex; gap:0; margin-right:6px; }
+.hh-calendar-toggle a[aria-current="page"] { background:#391617; color:#ffb2b2; border-color:#be3535; }
+.hh-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; }
+.hh-calendar-weekday { color:#b7b7b7; text-align:center; font-size:.72rem; padding:8px 0; font-family:var(--font-mono),monospace; }
+.hh-calendar-day { min-width:0; min-height:108px; padding:7px; display:flex; flex-direction:column; gap:5px; border:1px solid #313131; background:#101010; text-decoration:none; overflow:hidden; }
+.hh-calendar-day:hover { border-color:#a64444; }
+.hh-calendar-day.has-sessions { border-color:#763838; background:#1a1111; }
+.hh-calendar-day.is-outside { background:#0a0a0a; color:#888; }
+.hh-calendar-day.is-selected { border-color:#e45050; background:#201112; }
+.hh-calendar-day.is-today .hh-calendar-date { color:#ff9999; font-weight:700; }
+.hh-calendar-date { font: .85rem var(--font-mono),monospace; }
+.hh-calendar-event { display:flex; flex-direction:column; gap:2px; border-left:2px solid #e45050; padding:4px; background:#382021; color:#ffd9d9; font-size:.7rem; overflow:hidden; }
+.hh-calendar-event time { font-family:var(--font-mono),monospace; color:#ffacac; white-space:nowrap; }
+.hh-calendar-event span { min-width:0; overflow-wrap:anywhere; }
+.hh-calendar-event-class { font-weight:700; }
+.hh-calendar-event-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.hh-calendar-more { font-size:.68rem; color:#bbb; }
+.hh-calendar-agenda { border-top:1px solid #383838; padding-top:18px; margin-top:18px; }
+.hh-calendar-agenda h3 { margin-top:0; font-size:1rem; }
+.hh-calendar-agenda ul { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+.hh-calendar-agenda li { border-left:2px solid #e45050; padding:10px 12px; background:#161616; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; }
+.hh-calendar-agenda li div { display:grid; gap:6px; }
+.hh-calendar-agenda li span { color:#b7b7b7; font-size:.8rem; }
+.hh-calendar a:focus-visible { outline:2px solid #ff6565; outline-offset:2px; }
+@media(max-width:640px) {
+ .hh-calendar { padding:12px; }
+ .hh-calendar-controls { width:100%; gap:5px; }
+ .hh-calendar-controls a { padding:8px; }
+ .hh-calendar-grid { gap:2px; }
+ .hh-calendar-day { min-height:70px; padding:3px; align-items:stretch; justify-content:flex-start; gap:3px; }
+ .hh-calendar-event { padding:3px 2px; border-left-width:1px; font-size:.625rem; line-height:1.2; gap:2px; }
+ .hh-calendar-event time { display:none; }
+ .hh-calendar-event-class { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+ .hh-calendar-more { font-size:.6rem; overflow-wrap:anywhere; }
+ .hh-calendar-weekday { font-size:.65rem; }
+}
+
+/* Private HH identity card. No public profile, fake score or editable role. */
+.hh-profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, .85fr);
+  border: 1px solid #333;
+  border-top: 2px solid var(--red);
+  background: #111;
+  margin: 28px 0 24px;
+}
+.hh-profile-identity {
+  padding: clamp(18px, 3vw, 32px);
+  min-width: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 47px, #181818 48px), #101010;
+}
+.hh-profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #a9a9a9;
+  font: 600 10px/1.5 var(--mono);
+  letter-spacing: .09em;
+}
+.hh-profile-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #c3dbc9;
+}
+.hh-profile-status > span {
+  width: 6px;
+  height: 6px;
+  background: #78c18d;
+}
+.hh-profile-person {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 28px);
+  margin: 36px 0 32px;
+  min-width: 0;
+}
+.hh-profile-emblem {
+  display: grid;
+  place-items: center;
+  width: clamp(82px, 10vw, 120px);
+  aspect-ratio: 1;
+  flex: none;
+  background: #0b0b0b;
+  border: 1px solid #453033;
+  border-bottom: 3px solid #b7272d;
+  padding: 16px;
+}
+.hh-profile-emblem img { width: 100%; height: auto; object-fit: contain; }
+.hh-profile-name { min-width: 0; }
+.hh-profile-name h2 {
+  font-size: clamp(1.45rem, 3vw, 2.6rem);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+  margin-bottom: 9px;
+}
+.hh-profile-email {
+  display: block;
+  font: 400 12px/1.6 var(--mono);
+  color: #b9b9b9;
+  overflow-wrap: anywhere;
+}
+.hh-profile-role {
+  display: inline-block;
+  padding: 5px 9px;
+  margin-top: 13px;
+  background: #281314;
+  border: 1px solid #7e3235;
+  color: #ff8e91;
+  font: 600 10px/1.4 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.hh-profile-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  margin: 0;
+  padding-top: 21px;
+  border-top: 1px solid #313131;
+  gap: 16px;
+}
+.hh-profile-meta dt, .hh-profile-rank-label {
+  color: #aaa;
+  font: 500 10px/1.5 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.hh-profile-meta dd {
+  margin: 8px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hh-profile-rank {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(20px, 3vw, 34px);
+  border-left: 1px solid #303030;
+  background: #171111;
+}
+.hh-profile-rank-label { margin: 0 0 20px; color: #ff7479; }
+.hh-profile-rank-mark { display: flex; align-items: end; gap: 5px; height: 36px; margin-bottom: 17px; }
+.hh-profile-rank-mark span { display: block; width: 8px; background: #ed454b; height: 14px; transform: skew(-12deg); }
+.hh-profile-rank-mark span:nth-child(2) { height: 25px; background: #a9373c; }
+.hh-profile-rank-mark span:nth-child(3) { height: 36px; background: #663034; }
+.hh-profile-rank h3 { font: 750 clamp(1.6rem, 3vw, 2.35rem)/1.1 var(--sans); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.hh-profile-rank-note { font-size: 12px; color: #b7b2b2; margin: 12px 0 0; line-height: 1.6; max-width: 32ch; }
+@media (max-width: 1050px) {
+  .hh-profile { grid-template-columns: minmax(0, 1fr); }
+  .hh-profile-rank { border-left: 0; border-top: 1px solid #303030; }
+}
+@media (max-width: 480px) {
+  .hh-profile-person { align-items: flex-start; margin: 26px 0; gap: 12px; }
+  .hh-profile-emblem { width: 72px; padding: 12px; }
+  .hh-profile-name h2 { font-size: 1.4rem; }
+  .hh-profile-email { font-size: 11px; }
+  .hh-profile-meta { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
+/* QA finance: private form and long invoice identifiers must fit narrow screens. */
+.hh-payments .portal-top{flex-wrap:wrap}
+.hh-payments .portal-panels{grid-template-columns:repeat(2,minmax(0,1fr));margin-block:24px}
+.hh-payments .auth-form,.hh-payments .auth-form label,.hh-payments .auth-form input,.hh-payments .auth-form select{min-width:0;max-width:100%;width:100%}
+.hh-payments .portal-card{overflow-wrap:anywhere}
+.hh-payments input[type=file]{font-size:12px}
+.hh-payments .portal-section{margin-top:24px}
+@media(max-width:700px){.hh-payments .portal-panels{grid-template-columns:minmax(0,1fr)}.hh-payments .portal-label{display:none}.hh-payments .portal-main{width:100%;padding-inline:16px}}
+
+/* Batch 10: learning content and existing HH portal layout */
+.hh-learning .portal-card{overflow-wrap:anywhere}
+.hh-learning .learning-form .hh-check{display:flex;align-items:flex-start;gap:10px;line-height:1.6}
+.hh-learning .hh-check input{width:auto;flex:none;margin-top:4px}
+.hh-learning .hh-learning-item{border-top:1px solid var(--line);padding:14px 0}
+.hh-learning .hh-learning-item summary{cursor:pointer;font-family:var(--mono);font-size:.85rem;padding:8px 0}
+.hh-learning .hh-prewrap{white-space:pre-wrap;margin-bottom:16px}
+.hh-learning h3{margin:16px 0 8px}
+.hh-learning input[type=file]{max-width:100%;overflow:hidden}

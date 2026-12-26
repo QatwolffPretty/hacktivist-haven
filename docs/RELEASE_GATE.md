@@ -1,0 +1,13 @@
+# Batch 15 release decision
+**PARTIAL / NO-GO for full production release.** 26 December 2026 MYT.
+- Preview branch hh/batch8-learning-qa; Batch 14 baseline 620269760f7e5c2c8210d09880644c75ef330e94. Main f3531153e83c14505a09032eca9de9002f0f8942; 146 commits ahead, one main-only workflow commit to reconcile. No merge performed.
+- Existing HH-dev only; no separately verified production or staging database. No new paid project. Preview/production isolation, backup recovery and migration reconciliation are blocking.
+- Baseline headers and app liveness endpoint added; CSP covers frame/object/base/form restrictions only, not a complete script/nonce CSP. Security-definer platform event trigger client EXECUTE revoked in HH-dev; actual postcheck anon/authenticated false, trigger retained, four classes and zero enrolments unchanged. Advisor WARN remains leaked password protection; private gate/key/audit tables intentionally deny client policies (INFO). Review Supabase password security and enable supported settings without upgrading automatically.
+- Production learning/class management/resource workspace and QA billing still locked, reports/labs/events/assessments require acceptance. Do not work around flags. Real interactive lab runtime explicitly unavailable. Payment and private files require genuine provider tests; no live payment or real child data approved. Account, recovery, email invite, storage, rate limiting, complete RLS/API checks, policy/SEO, backup/restore, monitoring and deployment smoke test remain. See roadmap and runbook.
+- Paid student operations require a hosting plan/provider allowing commercial use. Vercel Hobby restricts personal/noncommercial use; account plan not verified. No purchase approved.
+- Owner staging acceptance, release scope, backup/restore evidence and explicit merge/deploy approval are required. Domain DNS can be prepared without purchasing another domain but must not direct students to an unaccepted release.
+
+## Final acceptance follow-up
+- Full synthetic Auth browser suite now 39/39; 4/4 targeted tests. Actual hosted user and private Storage HTTP acceptance still unverified. Native disposable Supabase stack failed to download runtime due to DNS restriction.
+- New core production switch is disabled by default; exact project origin required and preview refuses same origin if the production binding is configured. Advanced workspace remains QA-only. No actual production activation performed.
+- Read-only database checks: one verified Auth user, zero enrolments, all public tables have RLS, zero public buckets, 18 migrations match names (different timestamps). Continue to require actual restore proof, hosted acceptance and hosting-plan verification before merge/deploy.

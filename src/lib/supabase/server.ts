@@ -4,6 +4,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import type { Database } from './database.types';
 import { authConfig } from '@/lib/auth/config';
+import { databaseEnvironmentAllowed } from '@/lib/release/policy';
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -12,7 +13,7 @@ export async function createClient() {
   const key =
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-  if (!url || !key) {
+  if (!url || !key || !databaseEnvironmentAllowed(process.env)) {
     throw new Error(
       'Supabase public configuration is missing'
     );

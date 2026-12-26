@@ -53,3 +53,26 @@ test('production blocks every preview role and no preview links',async({request}
 test('invalid preview roles return 404',async({request})=>{
  expect((await request.get('/preview/unknown')).status()).toBe(404);
 });
+
+test('baseline security headers cover public and protected routes', async ({request}) => {
+  for (const origin of ['http://127.0.0.1:3102', 'http://127.0.0.1:3103']) {
+    for (const route of ['/', '/login', '/dashboard/student', '/preview/unknown']) {
+      const response = await request.get(origin + route, {maxRedirects: 0});
+      const h = response.headers();
+      expect(h['x-content-type-options']).toBe('nosniff');
+      expect(h['x-frame-options']).toBe('DENY');
+      expect(h['referrer-policy']).toBe('no-referrer');
+      expect(h['content-security-policy']).toContain("frame-ancestors 'none'");
+      expect(h['content-security-policy']).toContain("object-src 'none'");
+      expect(h['permissions-policy']).toContain('camera=()');
+      expect(h['x-powered-by']).toBeUndefined();
+    }
+  }
+});
+
+test('liveness has no private data and does not claim database readiness', async ({request}) => {
+  const response = await request.get('/api/health');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control']).toContain('no-store');
+  expect(await response.json()).toEqual({status: 'ok', check: 'application-liveness'});
+});
