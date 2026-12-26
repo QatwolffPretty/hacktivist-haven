@@ -22,7 +22,7 @@ import { onboardingEnabled } from '@/lib/onboarding/config';
 import { admissionsRoute } from '@/lib/onboarding/policy';
 import { learningEnabled, programmeDraftsEnabled } from '@/lib/learning/config';
 import { learningRoute } from '@/lib/learning/policy';
-import { billingEnabled, billingRoute } from '@/lib/billing/config';
+import { billingEnabled, billingRoute, manualPaymentSurfaceEnabled } from '@/lib/billing/config';
 import { rolePreviews } from '@/lib/dashboard-previews';
 
 export const dynamic = 'force-dynamic';
@@ -166,6 +166,7 @@ export default async function DashboardRole({
             {onboardingEnabled() && admissionsRoute(route) && <Link href={'/dashboard/' + route + '/admissions'}>Learning admissions<span>›</span></Link>}
             {trackingEnabled() && trackingRoute(route) && <Link href={'/dashboard/' + route + '/tracking'}>Attendance &amp; progress<span>›</span></Link>}
             {billingEnabled() && billingRoute(route) && <Link href={'/dashboard/'+route+'/payments'}>Payments &amp; invoices<span>›</span></Link>}
+            {manualPaymentSurfaceEnabled() && billingRoute(route) && <Link href={'/dashboard/'+route+'/reconciliation'}>Recorded payments<span>›</span></Link>}
             <Link href="/">
               Public website<span>↗</span>
             </Link>
