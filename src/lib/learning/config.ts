@@ -12,3 +12,8 @@ export function classManagementEnabled() {
   return learningEnabled() && (process.env.VERCEL_ENV === 'preview' ||
     (!process.env.VERCEL_ENV && process.env.HH_AUTH_LOCAL_QA === 'true'));
 }
+
+// The whole Batch 10 workspace remains isolated to QA pending release acceptance.
+export function learningWorkspaceEnabled() {
+  return classManagementEnabled();
+}
