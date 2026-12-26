@@ -59,3 +59,6 @@ All principals forbidden direct INSERT/UPDATE/DELETE against tracking tables; ve
 | Guardian summary | No by guardian route without role/link | No by guardian route without role/link | No | No | Own active verified link only |
 
 No direct write grants on new tables. Guardian summary excludes email, private notes, bank data, resources, assessments and identities unrelated to explicitly linked learners. Not a complete child-account consent, age verification, account provisioning or purchase workflow; keep child signup disabled until independently accepted. Module ownership follows existing class tutor assignment; independent per-module tutor delegation and graded submissions remain deferred.
+
+### Batch 11 Cyber Lab (QA gate)
+Admin/Super Admin: manage class labs and review submissions, not own submissions. Tutor: only assigned classes, submissions and review. Student: eligible published class labs, own capped attempts and immutable submitted evidence/results; no cross-user access or self-review. Guardian/public: denied. Runtime audit and gate have no client access; own/assigned runtime metadata read only, no launch capability. Multi-role UI stays route-specific and DB policies evaluate actual assigned roles.

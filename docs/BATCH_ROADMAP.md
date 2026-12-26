@@ -19,7 +19,7 @@ The numbering is a delivery breakdown of the original blueprint phases 0–13, n
 | 9C-B | QA transactional fulfilment, monthly membership, expiry/renewals, cohort schedule entitlements, billing history | Implemented locally; QA acceptance pending; refunds, actual seat enrolment and production commerce deferred |
 | 9C-C | Reconcile already-received Breaking Barriers monthly fees, audit and schedule access | Local QA candidate; live switch locked, no real records, production acceptance pending |
 | 10 | Syllabus, resource permissions, instructor operations, attendance/progress, guardian linkage and children's privacy | QA implementation: class syllabus, private PDF, completion, paid roster and verified guardian summary; full child admission, scanning and release acceptance pending |
-| 11 | Cyber Lab application-management layer; isolated runtime provider boundary | Pending; actual runtime requires separate infrastructure |
+| 11 | Cyber Lab application-management layer; isolated runtime provider boundary | QA implementation: guided/challenge assignments, attempts, evidence, tutor review, private runtime metadata; interactive execution unavailable, release acceptance pending |
 | 12 | Practical assessments, learning rank transitions, explicit certificate eligibility/issuance/verification | Pending |
 | 13 | Events, team registration, CTF flags/hints/scoring/scoreboards | Pending |
 | 14 | Notifications/delivery/reminders, reporting, comparison filters and safe CSV exports | Pending |
