@@ -15,3 +15,30 @@ test('Malaysia time conversion rejects impossible dates and explicit foreign off
   assert.equal(malaysiaDateTime('2027-01-02T11:00'),'2027-01-02T03:00:00.000Z');
   for(const bad of ['2027-02-30T10:00','2027-01-02T24:00','2027-01-02T11:00Z','2027-01-02T11:00+08:00','2027-13-02T11:00',null]) assert.equal(malaysiaDateTime(bad),null);
 });
+
+import { productionCoreAllowed, databaseEnvironmentAllowed, qaWorkspaceAllowed, classManagementAllowed } from '../src/lib/release/policy.ts';
+
+test('production core requires explicit acceptance switch and designated project', () => {
+  const env = { VERCEL_ENV:'production', NEXT_PUBLIC_SUPABASE_URL:'https://live.example.test', HH_PRODUCTION_SUPABASE_URL:'https://live.example.test', HH_ENABLE_PRODUCTION_CORE:'true', HH_ENABLE_LEARNING:'true' };
+  assert.equal(productionCoreAllowed(env),true);
+  assert.equal(classManagementAllowed(env),true);
+  assert.equal(qaWorkspaceAllowed(env),false);
+  for (const patch of [{HH_ENABLE_PRODUCTION_CORE:'false'},{HH_PRODUCTION_SUPABASE_URL:''},{NEXT_PUBLIC_SUPABASE_URL:'https://qa.example.test'},{HH_AUTH_LOCAL_QA:'true'},{HH_PRODUCTION_SUPABASE_URL:'http://live.example.test'},{HH_PRODUCTION_SUPABASE_URL:'https://live.example.test/other'}]) {
+    const invalid = {...env,...patch};
+    assert.equal(productionCoreAllowed(invalid),false);
+    assert.equal(databaseEnvironmentAllowed(invalid),false);
+    assert.equal(classManagementAllowed(invalid),false);
+  }
+});
+test('preview and local QA reject designated production database', () => {
+  for (const scope of [{VERCEL_ENV:'preview'},{HH_AUTH_LOCAL_QA:'true'}]) {
+    const env={...scope,HH_ENABLE_LEARNING:'true',HH_PRODUCTION_SUPABASE_URL:'https://live.example.test',NEXT_PUBLIC_SUPABASE_URL:'https://live.example.test/'};
+    assert.equal(databaseEnvironmentAllowed(env),false);
+    assert.equal(qaWorkspaceAllowed(env),false);
+    assert.equal(classManagementAllowed(env),false);
+    const isolated={...env,NEXT_PUBLIC_SUPABASE_URL:'https://other.example.test'};
+    assert.equal(qaWorkspaceAllowed(isolated),true);
+    assert.equal(classManagementAllowed(isolated),true);
+    assert.equal(productionCoreAllowed(isolated),false);
+  }
+});
