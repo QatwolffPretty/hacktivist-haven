@@ -12,6 +12,84 @@ export type Database = {
   }
   public: {
     Tables: {
+      manual_payment_records: {
+        Row: {
+          amount_sen: number
+          bank_reference: string
+          billing_month: string
+          id: string
+          plan_id: string
+          programme_name: string
+          received_on: string
+          recorded_at: string
+          recorded_by: string
+          student_id: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_sen: number
+          bank_reference: string
+          billing_month: string
+          id?: string
+          plan_id: string
+          programme_name: string
+          received_on: string
+          recorded_at?: string
+          recorded_by: string
+          student_id: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          amount_sen?: number
+          bank_reference?: string
+          billing_month?: string
+          id?: string
+          plan_id?: string
+          programme_name?: string
+          received_on?: string
+          recorded_at?: string
+          recorded_by?: string
+          student_id?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_payment_records_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "membership_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_payment_records_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_payment_records_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "learner_admissions"
+            referencedColumns: ["student_id"]
+          },
+          {
+            foreignKeyName: "manual_payment_records_voided_by_fkey"
+            columns: ["voided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       qa_memberships: {
         Row: {
           activated_at: string
@@ -375,6 +453,39 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      manual_reconciliation_open: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      record_manual_payment: {
+        Args: {
+          p_amount_sen: number
+          p_month: string
+          p_received: string
+          p_reference: string
+          p_student: string
+        }
+        Returns: string
+      }
+      void_manual_payment: {
+        Args: { p_id: string; p_reason: string }
+        Returns: boolean
+      }
+      manual_payment_history: {
+        Args: { p_offset: number; p_own: boolean }
+        Returns: {
+          amount_sen: number
+          bank_reference: string | null
+          billing_month: string
+          id: string
+          programme_name: string
+          received_on: string
+          recorded_at: string
+          state: string
+          student_id: string
+        }[]
+      }
+
       edit_class: {Args:{p_class:string;p_expected:number;p_title:string;p_window:string|null;p_tutor:string|null;p_capacity:number|null;p_reason:string};Returns:boolean}
       edit_session: {Args:{p_session:string;p_expected:number;p_title:string|null;p_start:string|null;p_end:string|null;p_cancel:boolean;p_reason:string};Returns:boolean}
       qa_prepare_qr: {Args:{p_payee:string;p_mime:string};Returns:string}
