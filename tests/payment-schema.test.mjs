@@ -380,6 +380,9 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
   assert.equal(await call('assessments_open'),true);
   assert.equal(await call('events_open'),true);
   assert.equal((await d.query('select * from public.invoices')).rows.length,0);
+  const productionReports=await report();
+  assert.equal(productionReports.filter(r=>r.section==='payment_status').length,0);
+  assert.equal(productionReports.find(r=>r.label==='QA receipts only (sen)'&&r.period==='current').value,0);
   await assert.rejects(call('qa_prepare_qr',['FORBIDDEN','image/png']));
   await assert.rejects(call('qa_issue_invoice',[student,month]));
   await assert.rejects(call('qa_activate_qr',[qr]));
