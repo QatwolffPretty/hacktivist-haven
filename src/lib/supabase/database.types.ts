@@ -12,6 +12,338 @@ export type Database = {
   }
   public: {
     Tables: {
+      learning_modules: {
+        Row: {
+          archived_at: string | null
+          class_id: string
+          created_by: string
+          id: string
+          instructions: string
+          objectives: string
+          published: boolean
+          revision: number
+          sequence_no: number
+          title: string
+          updated_at: string
+          updated_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          class_id: string
+          created_by: string
+          id?: string
+          instructions?: string
+          objectives?: string
+          published?: boolean
+          revision?: number
+          sequence_no: number
+          title: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          archived_at?: string | null
+          class_id?: string
+          created_by?: string
+          id?: string
+          instructions?: string
+          objectives?: string
+          published?: boolean
+          revision?: number
+          sequence_no?: number
+          title?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_modules_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_modules_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_modules_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_resources: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          module_id: string
+          object_path: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          module_id: string
+          object_path?: never
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          module_id?: string
+          object_path?: never
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_resources_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_resources_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "learning_modules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      module_completions: {
+        Row: {
+          class_id: string
+          completed: boolean
+          marked_by: string
+          module_id: string
+          revision: number
+          student_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          completed: boolean
+          marked_by: string
+          module_id: string
+          revision: number
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          class_id?: string
+          completed?: boolean
+          marked_by?: string
+          module_id?: string
+          revision?: number
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "module_completions_class_id_student_id_fkey"
+            columns: ["class_id", "student_id"]
+            isOneToOne: false
+            referencedRelation: "enrolments"
+            referencedColumns: ["class_id", "student_id"]
+          },
+          {
+            foreignKeyName: "module_completions_marked_by_fkey"
+            columns: ["marked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "module_completions_module_id_class_id_fkey"
+            columns: ["module_id", "class_id"]
+            isOneToOne: false
+            referencedRelation: "learning_modules"
+            referencedColumns: ["id", "class_id"]
+          },
+        ]
+      }
+      learning_workspace_audit: {
+        Row: {
+          actor_id: string
+          class_id: string
+          created_at: string
+          event: string
+          id: string
+          reason: string
+          revision: number | null
+          student_id: string | null
+          target_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          class_id: string
+          created_at?: string
+          event: string
+          id?: string
+          reason?: string
+          revision?: number | null
+          student_id?: string | null
+          target_id: string
+        }
+        Update: {
+          actor_id?: string
+          class_id?: string
+          created_at?: string
+          event?: string
+          id?: string
+          reason?: string
+          revision?: number | null
+          student_id?: string | null
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_workspace_audit_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_workspace_audit_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_workspace_audit_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      instructor_notes: {
+        Row: {
+          author_id: string
+          class_id: string
+          created_at: string
+          id: string
+          note: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          class_id: string
+          created_at?: string
+          id?: string
+          note: string
+          student_id: string
+        }
+        Update: {
+          author_id?: string
+          class_id?: string
+          created_at?: string
+          id?: string
+          note?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "instructor_notes_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "instructor_notes_class_id_student_id_fkey"
+            columns: ["class_id", "student_id"]
+            isOneToOne: false
+            referencedRelation: "enrolments"
+            referencedColumns: ["class_id", "student_id"]
+          },
+        ]
+      }
+      guardian_relationships: {
+        Row: {
+          created_by: string
+          guardian_id: string
+          id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          student_id: string
+          verified_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_by: string
+          guardian_id: string
+          id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          student_id: string
+          verified_at?: string
+        }
+        Update: {
+          created_by?: string
+          guardian_id?: string
+          id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          student_id?: string
+          verified_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guardian_relationships_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guardian_relationships_guardian_id_fkey"
+            columns: ["guardian_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guardian_relationships_revoked_by_fkey"
+            columns: ["revoked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guardian_relationships_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "learner_admissions"
+            referencedColumns: ["student_id"]
+          },
+        ]
+      }
       manual_payment_records: {
         Row: {
           amount_sen: number
@@ -453,6 +785,75 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      own_learning_classes: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          title: string
+        }[]
+      }
+      save_learning_module: {
+        Args: {
+          p_archive: boolean
+          p_class: string
+          p_expected: number
+          p_id: string | null
+          p_instructions: string
+          p_objectives: string
+          p_publish: boolean
+          p_sequence: number
+          p_title: string
+        }
+        Returns: string
+      }
+      reserve_learning_resource: {
+        Args: { p_module: string; p_title: string }
+        Returns: string
+      }
+      finish_learning_resource: {
+        Args: { p_archive: boolean; p_id: string }
+        Returns: boolean
+      }
+      mark_module_completion: {
+        Args: {
+          p_completed: boolean
+          p_expected: number
+          p_module: string
+          p_reason: string
+          p_student: string
+        }
+        Returns: boolean
+      }
+      add_instructor_note: {
+        Args: { p_class: string; p_note: string; p_student: string }
+        Returns: boolean
+      }
+      link_guardian: {
+        Args: { p_guardian: string; p_student: string; p_verified: boolean }
+        Returns: string
+      }
+      link_guardian_email: {
+        Args: {
+          p_guardian_email: string
+          p_student_email: string
+          p_verified: boolean
+        }
+        Returns: string
+      }
+      revoke_guardian_link: { Args: { p_id: string }; Returns: boolean }
+      guardian_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          class_id: string | null
+          class_title: string | null
+          completed_modules: number
+          display_name: string | null
+          marked_count: number
+          present_count: number
+          progress_percent: number | null
+          student_id: string
+        }[]
+      }
       manual_reconciliation_open: {
         Args: Record<PropertyKey, never>
         Returns: boolean
