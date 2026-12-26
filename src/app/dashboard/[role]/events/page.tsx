@@ -23,7 +23,7 @@ function EventForm({role,classes,event}:{role:string;classes:{id:string;title:st
  <label>Maximum participants<input name="capacity" type="number" min={1} max={500} required defaultValue={event?.capacity??30}/></label><label>Maximum members per team (team mode only)<input name="team_limit" type="number" min={2} max={5} defaultValue={Math.max(event?.team_limit??3,2)} required/></label><button className="btn primary">{event?'SAVE DRAFT':'CREATE EVENT'}</button></form>;
 }
 export default async function Events({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{event?:string;notice?:string}>}){
- const {role}=await params;if(!learningWorkspaceEnabled()||!['super-admin','admin','tutor','student'].includes(role))notFound();
+ const {role}=await params;if(!(await learningWorkspaceEnabled())||!['super-admin','admin','tutor','student'].includes(role))notFound();
  const auth=await readAccount();if(auth.status==='signed-out')redirect('/login');if(auth.status!=='active'||!hasRoute(auth.account.roles,role))notFound();
  const db=await createClient(),q=await searchParams,student=role==='student',base='/dashboard/'+role+'/events';
  const shell=(child:React.ReactNode)=><div className="portal hh-learning"><header className="portal-top"><Brand/><span className="portal-label">COMMUNITY / EVENTS</span><Link className="btn secondary" href={'/dashboard/'+role}>BACK TO DASHBOARD</Link></header><main className="portal-main learning-main grid-bg"><h1>Events & CTF.</h1><p className="lead">Class-scoped events · Malaysia time · synthetic targets and artifacts only.</p>{q.notice&&Object.hasOwn(messages,q.notice)&&<p className="portal-card" role="status">{messages[q.notice]}</p>}{child}</main></div>;

@@ -10,7 +10,7 @@ const field=(f:FormData,k:string,max:number)=>{const x=f.get(k);return typeof x=
 function number(f:FormData,k:string,min:number,max:number){const v=field(f,k,4);return v!==null&&/^\d+$/.test(v)&&+v>=min&&+v<=max?+v:null;}
 function date(f:FormData,key:string){const v=field(f,key,16);if(!v||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))return null;const d=new Date(v+':00+08:00');return Number.isFinite(d.getTime())?d.toISOString():null;}
 async function context(f:FormData,roles:string[]){
- const role=f.get('role');if(!learningWorkspaceEnabled()||typeof role!=='string'||!roles.includes(role))notFound();
+ const role=f.get('role');if(!(await learningWorkspaceEnabled())||typeof role!=='string'||!roles.includes(role))notFound();
  const auth=await readAccount();if(auth.status!=='active'||!hasRoute(auth.account.roles,role))notFound();
  const db=await createClient(),event=parseUuid(f.get('event')),base='/dashboard/'+role+'/events';
  return {db,event,base,path:base+'?'+(event?'event='+event+'&':'')+'notice='};
