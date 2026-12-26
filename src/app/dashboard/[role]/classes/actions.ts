@@ -152,3 +152,18 @@ export async function placeClassLearner(form:FormData) {
   }catch{}
   returnTo(path,form,notice);
 }
+
+export async function publishSession(form:FormData) {
+  const path=await requireManagement(form);
+  if(process.env.HH_ENABLE_PUBLIC_SCHEDULE!=='true')notFound();
+  const id=parseUuid(form.get('sessionId')),title=titleValue(form.get('publicTitle'));
+  const action=form.get('publication');
+  if(!id||!title||!['publish','unpublish'].includes(String(action)))returnTo(path,form,'invalid');
+  let notice='failed';
+  try {
+    const client=await createClient();
+    const {data,error}=await client.rpc('publish_class_session',{p_session:id!,p_title:title!,p_publish:action==='publish'});
+    if (!error&&data) notice=action==='publish'?'session-published':'session-unpublished';
+  } catch {}
+  returnTo(path,form,notice);
+}

@@ -11,13 +11,14 @@ import { learningRoute } from '@/lib/learning/policy';
 import { createClient } from '@/lib/supabase/server';
 import { ClassCalendar } from '@/components/class-calendar';
 import { calendarPeriod, validDay } from '@/lib/learning/calendar';
-import { createClass, createSession, assignCohortTutor } from './actions';
+import { createClass, createSession, assignCohortTutor, publishSession } from './actions';
 import { ClassRosters, EditClassForm, EditSessionForm, managementUrl } from './management';
 import { parseUuid } from '@/lib/admin/policy';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Classes and sessions', robots: { index: false, follow: false } };
 const notices: Record<string, string> = {
+  'session-published':'Session published to storefront.', 'session-unpublished':'Session removed from storefront.',
   'class-saved': 'Class created.', 'tutor-assigned':'Tutor assigned successfully.', 'session-saved': 'Session scheduled.',
   'class-edited':'Class updated.', 'session-edited':'Session updated.', 'session-cancelled':'Session cancelled. History retained.',
   'conflict':'This record has changed. Refresh and try again.',
@@ -71,6 +72,10 @@ export default async function ClassesPage({ params, searchParams }: {
     ? await client.from('sessions').select('id,class_id,title,starts_at,ends_at,revision,cancelled_at').in('class_id', ids).order('starts_at').order('id').limit(251)
     : { data: [], error: null };
   const sessions = (sessionsResponse.data ?? []).slice(0,250);
+  const publishEnabled=manage&&process.env.HH_ENABLE_PUBLIC_SCHEDULE==='true';
+  const publicationResponse=publishEnabled&&sessions.length?await client.from('session_publications').select('session_id,public_title,published').in('session_id',sessions.map(s=>s.id)):{data:[],error:null};
+  const publications=new Map((publicationResponse.data??[]).map(p=>[p.session_id,p]));
+
   const programsResponse = admin ? await client.from('programmes').select('slug,name').order('slug') : { data:[], error:null };
   const instructorsResponse = admin ? await client.from('user_roles').select('user_id').eq('role','INSTRUCTOR').order('user_id').limit(101) : { data:[], error:null };
   const instructorIds = (instructorsResponse.data ?? []).slice(0,100).map(row => row.user_id);
@@ -137,6 +142,7 @@ export default async function ClassesPage({ params, searchParams }: {
               {!sessions.some(s=>s.class_id===c.id) && <p>No sessions listed.</p>}
             </section>)}
           </div>}
+        {publishEnabled&&<section className="portal-card"><h2>Public storefront schedule</h2><p>Publish confirmed upcoming sessions individually. Use a public-facing title only; do not include student names, cohort codes or meeting links. Unpublished classes remain private.</p>{publicationResponse.error?<p role="alert">Publication settings unavailable. Try again.</p>:<div className="learning-list">{sessions.filter(s=>!s.cancelled_at&&+new Date(s.starts_at)>now||publications.get(s.id)?.published).map(s=>{const pub=publications.get(s.id);return <form key={s.id} action={publishSession} className="learning-form portal-card"><input type="hidden" name="route" value={role}/><input type="hidden" name="sessionId" value={s.id}/><strong>{s.title} · {displayDate(s.starts_at)}</strong><p>{pub?.published?'Publication enabled (subject to eligibility and schedule)':'Private'}</p><label>Public title<input name="publicTitle" required maxLength={120} defaultValue={pub?.public_title??''}/></label><div className="actions">{!s.cancelled_at&&+new Date(s.starts_at)>now&&<button className="btn primary" name="publication" value="publish">PUBLISH / UPDATE</button>}{pub?.published&&<button className="btn secondary" name="publication" value="unpublish">UNPUBLISH</button>}</div></form>})}</div>}</section>}
         {manage&&onboardingEnabled()&&<ClassRosters ctx={ctx}/>}
         {(sessionsResponse.data?.length ?? 0) > 250 && <p>Showing the first 250 sessions for this class page.</p>}
         <nav aria-label="Class pages" className="actions">{page > 1 && <Link className="btn secondary" href={base+'?'+new URLSearchParams({page:String(page-1),view:period.view,date:period.anchor}).toString()}>Previous</Link>}<span>Page {page}</span>{more && <Link className="btn secondary" href={base+'?'+new URLSearchParams({page:String(page+1),view:period.view,date:period.anchor}).toString()}>Next</Link>}</nav>
