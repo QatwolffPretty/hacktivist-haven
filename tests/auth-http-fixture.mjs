@@ -25,6 +25,7 @@ const placements=[];
 const batch10Modules=[],batch10Completions=[],batch10Notes=[],batch10Links=[],batch10Resources=[],batch10Objects=new Set();
 const labFixtures=[],labAttemptFixtures=[],labResultFixtures=[];
 const assessmentFixtures=[],assessmentAttempts=[],assessmentResults=[];
+const eventFixtures=[],eventEntries=[],eventRegistrations=[],eventChallenges=[];
 let financeFixture=false;
 const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
@@ -169,6 +170,28 @@ const server=http.createServer(async(req,res)=>{
       const s=session(req),id=path.split('/').at(-1)?.replace(/\.pdf$/,'');const r=batch10Resources.find(x=>x.id===id);
       if(!s||!r||r.created_by!==s.u.id||r.status!=='PENDING')return fail(res,403);
       for await(const chunk of req){void chunk;}batch10Objects.add(id);return json(res,200,{Key:'hh-learning-pdfs/'+id+'.pdf',Id:id});
+    }
+    // Batch 13 synthetic browser fixture. SQL tests exercise real scoring and flags.
+    if(['/rest/v1/events','/rest/v1/ctf_entries','/rest/v1/event_registrations','/rest/v1/challenges','/rest/v1/rpc/events_open','/rest/v1/rpc/save_event','/rest/v1/rpc/event_transition','/rest/v1/rpc/create_challenge','/rest/v1/rpc/register_event','/rest/v1/rpc/ctf_scoreboard','/rest/v1/rpc/my_ctf_progress'].includes(path)){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const manages=c=>admin(s)||learningClasses.some(x=>x.id===c&&x.instructor_id===s.u.id&&s.u.assigned.includes('INSTRUCTOR'));
+      const own=c=>enrolments.some(e=>e.class_id===c&&e.student_id===s.u.id)&&s.u.assigned.includes('STUDENT');
+      const eventManage=id=>eventFixtures.some(e=>e.id===id&&manages(e.class_id));
+      const myReg=id=>eventRegistrations.find(r=>r.event_id===id&&r.student_id===s.u.id);
+      if(req.method==='GET'){
+        let rows=path.endsWith('/events')?eventFixtures.filter(e=>manages(e.class_id)||(own(e.class_id)&&e.status==='PUBLISHED')):path.endsWith('/event_registrations')?eventRegistrations.filter(r=>eventManage(r.event_id)||r.student_id===s.u.id):path.endsWith('/ctf_entries')?eventEntries.filter(e=>eventManage(e.event_id)||myReg(e.event_id)?.entry_id===e.id):eventChallenges.filter(c=>eventManage(c.event_id));
+        rows=rows.filter(r=>['id','event_id','student_id'].every(k=>!url.searchParams.get(k)?.startsWith('eq.')||url.searchParams.get(k)==='eq.'+r[k]));
+        return json(res,200,rows);
+      }
+      const d=await body(req);
+      if(path.endsWith('/events_open'))return json(res,200,true);
+      if(path.endsWith('/save_event')){if(!manages(d.p_class))return fail(res,403);const e={id:randomUUID(),class_id:d.p_class,title:d.p_title,description:d.p_description,kind:d.p_kind,participation:d.p_participation,starts_at:d.p_start,ends_at:d.p_end,registration_closes_at:d.p_close,capacity:d.p_capacity,team_limit:d.p_team_limit,status:'DRAFT',created_by:s.u.id,created_at:new Date().toISOString()};eventFixtures.push(e);return json(res,200,e.id);}
+      if(path.endsWith('/create_challenge')){if(!eventManage(d.p_event))return fail(res,403);const c={id:randomUUID(),event_id:d.p_event,title:d.p_title,description:d.p_description,category:d.p_category,points:d.p_points,hint_penalty:d.p_penalty,has_hint:!!d.p_hint,created_at:new Date().toISOString()};eventChallenges.push(c);return json(res,200,c.id);}
+      if(path.endsWith('/event_transition')){const e=eventFixtures.find(x=>x.id===d.p_event);if(!e||!eventManage(e.id))return fail(res,403);e.status=d.p_state;return json(res,200,true);}
+      if(path.endsWith('/register_event')){const e=eventFixtures.find(x=>x.id===d.p_event);if(!e||!own(e.class_id)||e.status!=='PUBLISHED')return fail(res,403);const entry={id:randomUUID(),event_id:e.id,alias:d.p_alias,created_by:s.u.id};eventEntries.push(entry);eventRegistrations.push({event_id:e.id,student_id:s.u.id,entry_id:entry.id});return json(res,200,entry.id);}
+      if(path.endsWith('/ctf_scoreboard')){if(!eventManage(d.p_event)&&!myReg(d.p_event))return fail(res,403);return json(res,200,eventEntries.filter(e=>e.event_id===d.p_event).map(e=>({alias:e.alias,score:0,solves:0,last_solve:null})));}
+      if(path.endsWith('/my_ctf_progress'))return json(res,200,[]);
+      return fail(res,404);
     }
     // Synthetic UI fixture only; actual SQL authorization/scoring tested with PGlite.
     if(['/rest/v1/assessments','/rest/v1/assessment_submissions','/rest/v1/assessment_results','/rest/v1/certificate_rules','/rest/v1/certificates','/rest/v1/rpc/assessments_open','/rest/v1/rpc/my_learning_rank','/rest/v1/rpc/create_assessment','/rest/v1/rpc/publish_assessment','/rest/v1/rpc/submit_assessment','/rest/v1/rpc/review_assessment','/rest/v1/rpc/certificate_eligibility'].includes(path)){

@@ -595,3 +595,23 @@ test('Batch 12 assessment draft, practical submission and tutor review UI',async
  const other=await browser.newPage();await login(other,'tutor2');await expect(other).toHaveURL('/dashboard/tutor');expect((await other.goto('/dashboard/tutor/assessments?class='+classId))?.status()).toBe(404);
  await student.close();await tutor.close();await other.close();
 });
+
+test('Batch 13 event draft, challenge publish, registration and isolation',async({page,request,browser})=>{
+ test.setTimeout(90000);
+ await request.post('http://127.0.0.1:54329/qa/seed-tracking');
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'superadmin');await expect(page).toHaveURL('/dashboard/super-admin');
+ await page.goto('/dashboard/super-admin/events');
+ await page.getByLabel('Event title').fill('QA CTF event');await page.getByLabel('Description').fill('Synthetic CTF practice');
+ const local=(days:number)=>new Date(Date.now()+days*86400000+28800000).toISOString().slice(0,16);
+ await page.getByLabel('Starts (Malaysia time)').fill(local(2));await page.getByLabel('Ends (Malaysia time)').fill(local(3));await page.getByLabel('Registration closes (Malaysia time)').fill(local(1));
+ await page.getByRole('button',{name:'CREATE EVENT'}).click();await expect(page.getByRole('status')).toHaveText('Changes saved.');
+ await page.getByLabel('Challenge title').fill('Fictional log');await page.getByLabel('Instructions and permitted scope').fill('Use only fictional evidence.');await page.getByLabel('Private flag (8–256 characters)').fill('HH{fixture_only}');await page.getByRole('button',{name:'CREATE CHALLENGE'}).click();await expect(page.getByRole('heading',{name:'Fictional log'})).toBeVisible();
+ await page.getByRole('button',{name:'PUBLISH EVENT'}).click();await expect(page.getByRole('status')).toHaveText('Changes saved.');
+ const eid=new URL(page.url()).searchParams.get('event');expect(eid).toBeTruthy();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ const learner=await browser.newPage();await login(learner,'tracklearner');await expect(learner).toHaveURL('/dashboard/student');await learner.goto('/dashboard/student/events?event='+eid);
+ await learner.getByLabel('Competition alias').fill('QA learner');await learner.getByRole('button',{name:'REGISTER',exact:true}).click();await expect(learner.getByRole('status')).toHaveText('Registration confirmed.');
+ await expect(learner.getByText('QA learner — 0 points',{exact:false})).toBeVisible();await expect(learner.getByRole('button',{name:'SUBMIT FLAG'})).toHaveCount(0);
+ const other=await browser.newPage();await login(other,'tutor2');await expect(other).toHaveURL('/dashboard/tutor');expect((await other.goto('/dashboard/tutor/events?event='+eid))?.status()).toBe(404);
+ await learner.close();await other.close();
+});

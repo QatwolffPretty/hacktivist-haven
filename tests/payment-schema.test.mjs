@@ -285,6 +285,56 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('authenticated',root,()=>call('revoke_certificate',[cert,'Fixture correction']));
  await as('authenticated',student,async()=>assert.equal(await call('my_learning_rank'),'Foundation'));
  await as('authenticated',student,async()=>assert.equal(await call('verify_certificate',[cert]),'REVOKED'));
+ // Batch 13: event-scoped team and solo registration, private flags and transactional scoring.
+ const start=(await d.query("select (now()+interval '1 day')::text v")).rows[0].v,end=(await d.query("select (now()+interval '2 days')::text v")).rows[0].v;
+ const eventArgs=[null,adult,'QA CTF','Synthetic educational event','CTF','TEAM',start,end,start,2,2];
+ await as('authenticated',tutor,()=>assert.rejects(call('save_event',eventArgs)));
+ await d.exec('update hh_private.event_gate set enabled=true');
+ let event,challenge,entry;
+ await as('authenticated',root,()=>d.query('insert into public.enrolments(class_id,student_id) values($1,$2)',[adult,other]));
+ await as('authenticated',tutor,async()=>{
+  event=await call('save_event',eventArgs);
+  await assert.rejects(call('event_transition',[event,'PUBLISHED']));
+  challenge=await call('create_challenge',[event,'Log puzzle','Find the synthetic clue','FORENSICS',100,20,'Look at the fictional record','HH{qa_synthetic_flag}']);
+  await call('event_transition',[event,'PUBLISHED']);
+  await assert.rejects(call('create_challenge',[event,'Changed','Denied','GENERAL',1,0,'','secret123']));
+ });
+ await as('authenticated',student,async()=>{
+  assert.equal((await d.query('select * from public.challenges')).rows.length,0);
+  await assert.rejects(d.query('select * from hh_private.challenge_keys'));
+  await assert.rejects(call('ctf_scoreboard',[event]));
+  entry=await call('register_event',[event,'Fixture team',null]);assert.equal(await call('register_event',[event,'Different alias',null]),entry);
+  await assert.rejects(call('submit_ctf_flag',[request(5),challenge,'HH{qa_synthetic_flag}']));
+ });
+ await as('authenticated',other,async()=>assert.equal(await call('register_event',[event,'',entry]),entry));
+ for(const actor of [guardian,otherTutor])await as('authenticated',actor,async()=>{assert.equal((await d.query('select * from public.events')).rows.length,0);await assert.rejects(call('register_event',[event,'Denied',null]));await assert.rejects(call('ctf_scoreboard',[event]));});
+ await as('anon','',()=>assert.rejects(call('ctf_scoreboard',[event])));
+ // Time advancement only in disposable database, not production.
+ await d.query("update public.events set registration_closes_at=now()-interval '2 minutes',starts_at=now()-interval '1 minute' where id=$1",[event]);
+ await as('authenticated',student,async()=>{
+  assert.equal((await d.query('select * from public.challenges')).rows.length,1);
+  assert.equal(await call('unlock_ctf_hint',[challenge]),'Look at the fictional record');
+  assert.equal(await call('unlock_ctf_hint',[challenge]),'Look at the fictional record');
+  assert.equal(await call('submit_ctf_flag',[request(5),challenge,'wrong']),'INCORRECT');
+  assert.equal(await call('submit_ctf_flag',[request(6),challenge,'HH{qa_synthetic_flag}']),'CORRECT');
+  assert.equal(await call('submit_ctf_flag',[request(6),challenge,'HH{qa_synthetic_flag}']),'CORRECT');
+  assert.equal((await d.query('select * from public.my_ctf_progress($1)',[event])).rows[0].points_awarded,80);
+  assert.equal((await d.query('select * from public.ctf_scoreboard($1)',[event])).rows[0].score,80);
+  await assert.rejects(d.query("update public.challenges set points=1000"));
+ });
+ await as('authenticated',other,async()=>{
+  assert.equal(await call('submit_ctf_flag',[request(7),challenge,'HH{qa_synthetic_flag}']),'ALREADY_SOLVED');
+  assert.equal((await d.query('select * from public.ctf_scoreboard($1)',[event])).rows[0].score,80);
+  assert.equal((await d.query('select * from public.event_registrations')).rows.length,1);
+ });
+ // Remaining user budget: two prior attempts, eight more allowed; ninth rejects.
+ await as('authenticated',student,async()=>{
+  for(let i=0;i<8;i++)assert.equal(await call('submit_ctf_flag',['50000000-0000-4000-8000-00000000000'+i,challenge,'wrong']),'ALREADY_SOLVED');
+  await assert.rejects(call('submit_ctf_flag',['50000000-0000-4000-8000-000000000009',challenge,'wrong']));
+  await assert.rejects(d.query('delete from public.ctf_entries'));
+ });
+ await as('authenticated',tutor,()=>call('event_transition',[event,'CANCELLED']));
+ await as('authenticated',student,()=>assert.rejects(call('submit_ctf_flag',[request(8),challenge,'HH{qa_synthetic_flag}'])));
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
  }finally{await d.close();}
