@@ -1683,6 +1683,7 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      production_workspace_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       inbox_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       mark_notice: { Args: { p_id: string }; Returns: boolean }
       set_notice_preferences: {
