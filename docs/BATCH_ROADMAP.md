@@ -17,6 +17,7 @@ The numbering is a delivery breakdown of the original blueprint phases 0–13, n
 | 9B | Invoice, DuitNow configuration, private upload and manual review (Stripe deferred option) | QA implementation; actual Storage HTTP and release verification pending |
 | 9C-A | Super Admin class and session editing, cancellation, direct learner approvals and cohort roster management | QA implementation; hosted signed-in acceptance pending |
 | 9C-B | QA transactional fulfilment, monthly membership, expiry/renewals, cohort schedule entitlements, billing history | Implemented locally; QA acceptance pending; refunds, actual seat enrolment and production commerce deferred |
+| 9C-C | Reconcile already-received Breaking Barriers monthly fees, audit and schedule access | Local QA candidate; live switch locked, no real records, production acceptance pending |
 | 10 | Syllabus, resource permissions, instructor operations, attendance/progress completion, guardian linkage and children's privacy | Pending |
 | 11 | Cyber Lab application-management layer; isolated runtime provider boundary | Pending; actual runtime requires separate infrastructure |
 | 12 | Practical assessments, learning rank transitions, explicit certificate eligibility/issuance/verification | Pending |

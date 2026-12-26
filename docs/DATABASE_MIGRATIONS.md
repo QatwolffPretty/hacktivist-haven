@@ -29,3 +29,6 @@ See BATCH8E_BREAKING_BARRIERS_COHORTS.md for hosted dev migration IDs and local 
 
 ## Batch 9C-B — QA membership terms
 `20261225141500_qa_membership_fulfilment.sql` adds read-only QA membership terms, a security-invoker status view, a private transactional paid-invoice trigger and two restricted class/session SELECT policies. No seed data. Rejects existing paid invoices to avoid silent backfill; do not apply to production. Applied to HH-dev via management connector (hosted version `20261225141800`); pre/post verification retained 4 classes and 2 sessions, with no invoices or membership rows. Reconcile versions before using the CLI. Review PAYMENT_LIFECYCLE.md for time boundaries and restrictions.
+
+### 20261226004749_manual_payment_reconciliation.sql
+Adds the private default-off reconciliation control, immutable monthly payment snapshot ledger, protected record/void/history procedures, independent paid schedule policies, and suppression of QA schedule entitlements when live reconciliation is enabled. No real payment rows or accounts are seeded. Hosted activation is a separate release action, not a migration side effect.
