@@ -13,7 +13,7 @@ const fmt=(n:number|null,section:string,label:string)=>n===null?'—':section.st
 const links:Record<string,string>={'Assessment review required':'assessments','Upcoming sessions':'classes','Lab participants':'labs','CTF participants':'events','Certificates issued (not revoked)':'assessments','Renewals due within seven days':'reconciliation'};
 export default async function Reports({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const {role}=await params,q=await searchParams,a=await readAccount();
- if(a.status==='signed-out')redirect('/login');if(!learningWorkspaceEnabled()||!['admin','super-admin'].includes(role)||a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
+ if(a.status==='signed-out')redirect('/login');if(!(await learningWorkspaceEnabled())||!['admin','super-admin'].includes(role)||a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
  const base='/dashboard/'+role,db=await createClient(),f=filterReport(q);
  const shell=(c:React.ReactNode)=><div className="portal hh-learning"><header className="portal-top"><Brand/><span className="portal-label">MANAGEMENT / ANALYTICS</span><Link className="btn secondary" href={base}>BACK TO DASHBOARD</Link></header><main className="portal-main learning-main grid-bg"><h1>Business analytics.</h1><p className="lead">MYT reporting · current vs preceding equal-length period</p>{c}</main></div>;
  if(!f)return shell(<p role="alert">Invalid filters. Choose a valid date range up to 366 days. <Link href={base+'/reports'}>Reset filters</Link></p>);
