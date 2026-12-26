@@ -615,3 +615,20 @@ test('Batch 13 event draft, challenge publish, registration and isolation',async
  const other=await browser.newPage();await login(other,'tutor2');await expect(other).toHaveURL('/dashboard/tutor');expect((await other.goto('/dashboard/tutor/events?event='+eid))?.status()).toBe(404);
  await learner.close();await other.close();
 });
+
+
+test('Batch 14 inbox, filtered reporting, protected CSV and mobile layout',async({page,browser})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'superadmin');await expect(page).toHaveURL('/dashboard/super-admin');
+ await page.goto('/dashboard/super-admin/reports');await expect(page.getByRole('heading',{name:'Business analytics.'})).toBeVisible();
+ await expect(page.getByText(/RM\s*15\.00/,{exact:false}).first()).toBeVisible();
+ await page.getByLabel('Report section').selectOption('revenue_by_product');await page.getByRole('button',{name:'APPLY FILTERS'}).click();await expect(page.getByRole('heading',{name:'=SUM(1,2)'})).toBeVisible();
+ const url=await page.getByRole('link',{name:'EXPORT CSV'}).getAttribute('href');const csv=await page.request.get(url!);expect(csv.status()).toBe(200);expect(await csv.text()).toContain(`"'=SUM(1,2)"`);expect(await csv.text()).not.toContain('Assessment review required');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await page.goto('/dashboard/super-admin/notifications');await page.getByRole('button',{name:'RUN REMINDER SWEEP'}).click();await expect(page.getByRole('status')).toContainText('Reminder sweep completed');
+ const learner=await browser.newPage();await login(learner,'tracklearner');await expect(learner).toHaveURL('/dashboard/student');await learner.goto('/dashboard/student/notifications');
+ await learner.getByRole('button',{name:'MARK AS READ'}).click();await expect(learner.getByRole('status')).toHaveText('Marked as read.');
+ await learner.getByRole('checkbox').uncheck();await learner.getByRole('button',{name:'SAVE PREFERENCES'}).click();await expect(learner.getByRole('checkbox')).not.toBeChecked();expect((await learner.goto('/dashboard/student/reports'))?.status()).toBe(404);expect((await learner.request.get('/dashboard/super-admin/reports/csv')).status()).toBe(404);
+ await learner.close();
+});

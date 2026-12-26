@@ -24,6 +24,7 @@ const learningClasses = [], learningSessions = [], invitations = [], admissions 
 const placements=[];
 const batch10Modules=[],batch10Completions=[],batch10Notes=[],batch10Links=[],batch10Resources=[],batch10Objects=new Set();
 const labFixtures=[],labAttemptFixtures=[],labResultFixtures=[];
+const noticeFixtures=new Map(),noticePrefs=new Map();
 const assessmentFixtures=[],assessmentAttempts=[],assessmentResults=[];
 const eventFixtures=[],eventEntries=[],eventRegistrations=[],eventChallenges=[];
 let financeFixture=false;
@@ -170,6 +171,22 @@ const server=http.createServer(async(req,res)=>{
       const s=session(req),id=path.split('/').at(-1)?.replace(/\.pdf$/,'');const r=batch10Resources.find(x=>x.id===id);
       if(!s||!r||r.created_by!==s.u.id||r.status!=='PENDING')return fail(res,403);
       for await(const chunk of req){void chunk;}batch10Objects.add(id);return json(res,200,{Key:'hh-learning-pdfs/'+id+'.pdf',Id:id});
+    }
+    // Batch 14 browser-only fixtures; real SQL isolation and calculations tested separately.
+    if(['/rest/v1/notifications','/rest/v1/notification_preferences','/rest/v1/rpc/inbox_open','/rest/v1/rpc/mark_notice','/rest/v1/rpc/set_notice_preferences','/rest/v1/rpc/sweep_notices','/rest/v1/rpc/report_rows'].includes(path)){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const uid=s.u.id;
+      if(path.endsWith('/inbox_open'))return json(res,200,true);
+      if(path.endsWith('/report_rows')){
+        if(!admin(s))return fail(res,403);
+        return json(res,200,[{section:'revenue',label:'Verified manual receipts (sen)',period:'current',value:1500,denominator:null},{section:'revenue',label:'Verified manual receipts (sen)',period:'previous',value:1000,denominator:null},{section:'revenue_by_product',label:'=SUM(1,2)',period:'current',value:1500,denominator:null},{section:'overview',label:'Assessment review required',period:'current',value:1,denominator:null}]);
+      }
+      if(!noticeFixtures.has(uid))noticeFixtures.set(uid,[{id:randomUUID(),recipient_id:uid,kind:'CLASS',message:'Synthetic class notice.',created_at:new Date().toISOString(),read_at:null}]);
+      if(path.endsWith('/notifications'))return json(res,200,noticeFixtures.get(uid));
+      if(path.endsWith('/notification_preferences'))return json(res,200,[{recipient_id:uid,reminders:noticePrefs.get(uid)??true}]);
+      if(path.endsWith('/mark_notice')){const d=await body(req),n=noticeFixtures.get(uid).find(n=>n.id===d.p_id);if(n)n.read_at=new Date().toISOString();return json(res,200,!!n);}
+      if(path.endsWith('/set_notice_preferences')){const d=await body(req);noticePrefs.set(uid,d.p_reminders);return json(res,200,true);}
+      if(path.endsWith('/sweep_notices'))return admin(s)?json(res,200,0):fail(res,403);
     }
     // Batch 13 synthetic browser fixture. SQL tests exercise real scoring and flags.
     if(['/rest/v1/events','/rest/v1/ctf_entries','/rest/v1/event_registrations','/rest/v1/challenges','/rest/v1/rpc/events_open','/rest/v1/rpc/save_event','/rest/v1/rpc/event_transition','/rest/v1/rpc/create_challenge','/rest/v1/rpc/register_event','/rest/v1/rpc/ctf_scoreboard','/rest/v1/rpc/my_ctf_progress'].includes(path)){

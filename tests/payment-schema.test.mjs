@@ -25,6 +25,7 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  const call=async(fn,args=[])=> (await d.query('select public.'+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result;
  const row=async(table,id)=>(await d.query('select * from public.'+table+' where id=$1',[id])).rows[0];
  const upload=(bucket,path,mime,size=100)=>d.query("insert into storage.objects(bucket_id,name,metadata) values($1,$2,jsonb_build_object('mimetype',$3::text,'size',$4::int))",[bucket,path,mime,size]);
+ await d.exec('update hh_private.reporting_gate set enabled=true');
  const month=(await d.query("select date_trunc('month',now() at time zone 'Asia/Kuala_Lumpur')::date::text m")).rows[0].m;
  await as('authenticated',root,()=>call('create_programme_draft',['special-breaking-barriers-2027','Breaking Barriers: Women in Cybersecurity 2027',1500,'2026-12-30',null]));
  const cohort=(await d.query("insert into public.classes(programme_slug,title,cohort_code,preferred_window,created_by) values('special-breaking-barriers-2027','Class A','A','Evening',$1) returning id",[root])).rows[0].id;
@@ -335,6 +336,36 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  });
  await as('authenticated',tutor,()=>call('event_transition',[event,'CANCELLED']));
  await as('authenticated',student,()=>assert.rejects(call('submit_ctf_flag',[request(8),challenge,'HH{qa_synthetic_flag}'])));
+ // Batch 14 report/inbox assertions on actual populated fixture data.
+ const begin=(await d.query("select ((now() at time zone 'Asia/Kuala_Lumpur')::date-30)::text as d")).rows[0].d;
+ const reportEnd=(await d.query("select ((now() at time zone 'Asia/Kuala_Lumpur')::date+30)::text as d")).rows[0].d;
+ const report=()=>call('report_rows',[begin,reportEnd,null,null,null,'day']);
+ for(const actor of [student,tutor,guardian,other])await as('authenticated',actor,()=>assert.rejects(report()));
+ await as('anon','',async()=>{await assert.rejects(report());await assert.rejects(d.query('select * from public.notifications'));});
+ await as('authenticated',root,async()=>{
+  const data=await report(), find=(label)=>data.find(r=>r.label===label&&r.period==='current');
+  assert.equal(find('Verified manual receipts (sen)').value,1500);
+  assert.ok(find('QA receipts only (sen)').value>0);
+  assert.equal(find('Assessment submissions').value,4);
+  assert.equal(find('Assessment passes').value,3);
+  assert.equal(find('Certificates issued (not revoked)').value,0);
+  assert.ok(find('Attendance rate (recorded marks)').denominator>=1);
+  assert.equal(await call('sweep_notices')>=0,true);
+  assert.equal(await call('sweep_notices'),0);
+  await assert.rejects(call('report_rows',[reportEnd,begin,null,null,null,'day']));
+  const scoped=await call('report_rows',[begin,reportEnd,'adult',adult,null,'month']);
+  assert.equal(scoped.find(r=>r.label==='Verified manual receipts (sen)'&&r.period==='current').value,null);
+ });
+ let noticeId;
+ await as('authenticated',student,async()=>{
+  const notices=(await d.query('select * from public.notifications')).rows;assert.ok(notices.length>5);assert.ok(notices.every(n=>n.recipient_id===student));noticeId=notices[0].id;
+  assert.equal(await call('mark_notice',[noticeId]),true);assert.equal(await call('mark_notice',[noticeId]),true);
+  await assert.rejects(d.query("insert into public.notifications(recipient_id,kind,message,dedupe_key) values($1,'PAYMENT','fake','fake')",[student]));
+  await assert.rejects(d.query("update public.notifications set message='fake'"));await assert.rejects(d.query('delete from public.notifications'));
+  assert.equal(await call('set_notice_preferences',[false]),true);assert.equal((await d.query('select reminders from public.notification_preferences')).rows[0].reminders,false);
+  await assert.rejects(call('sweep_notices'));await assert.rejects(call('enqueue_notice',[student,'PAYMENT','fake','fake']));
+ });
+ await as('authenticated',other,async()=>{assert.equal(await call('mark_notice',[noticeId]),false);assert.equal((await d.query('select * from public.notifications where id=$1',[noticeId])).rows.length,0);});
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
  }finally{await d.close();}
