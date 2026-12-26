@@ -129,8 +129,58 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('authenticated',student,async()=>{const rows=(await d.query('select * from public.manual_payment_history(false,0)')).rows;assert.equal(rows.length,1);assert.equal(rows[0].id,record);assert.equal(rows[0].state,'ACTIVE');assert.equal(rows[0].bank_reference,null);assert.equal((await d.query('select * from public.manual_payment_records')).rows.length,0);assert.deepEqual((await d.query('select id from public.classes')).rows.map(x=>x.id),[cohort2]);await assert.rejects(call('void_manual_payment',[record,'test']));});
  for(const actor of [other,tutor,guardian])await as('authenticated',actor,async()=>assert.equal((await d.query('select * from public.manual_payment_history(false,0)')).rows.length,0));
  await as('authenticated',admin,async()=>{assert.equal((await d.query('select * from public.manual_payment_history(false,0)')).rows[0].bank_reference,'FIXTURE-PAID-001');await assert.rejects(call('void_manual_payment',[record,'test']));});
+ // Batch 10: formal paid enrolment cannot bypass paid access; module, PDF and guardian rules.
+ await as('authenticated',root,()=>call('assign_cohort_tutor',[cohort2,tutor,2]));
+ await as('authenticated',root,async()=>{
+  await d.query('insert into public.enrolments(class_id,student_id) values($1,$2)',[cohort2,student]);
+  await assert.rejects(d.query('insert into public.enrolments(class_id,student_id) values($1,$2)',[cohort2,other]));
+  await assert.rejects(d.query('insert into public.enrolments(class_id,student_id) values($1,$2)',[cohort2,student]));
+ });
+ const moduleArgs=[cohort2,null,0,'QA lesson',1,'Safe objectives','Synthetic practice',false,false];
+ let moduleId,resourceId,linkId;
+ await as('authenticated',tutor,async()=>{moduleId=await call('save_learning_module',moduleArgs);assert.ok(moduleId);await assert.rejects(call('save_learning_module',[cohort,null,0,'Other class',2,'','',true,false]));});
+ for(const actor of [student,other,guardian])await as('authenticated',actor,()=>assert.rejects(call('save_learning_module',moduleArgs)));
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.learning_modules')).rows.length,0);await assert.rejects(d.query("update public.learning_modules set published=true"));});
+ await as('authenticated',tutor,async()=>{
+  assert.equal(await call('save_learning_module',[cohort2,moduleId,1,'QA lesson',1,'Objectives','Practice',true,false]),moduleId);
+  await assert.rejects(call('save_learning_module',[cohort2,moduleId,1,'Stale',1,'','',true,false]));
+  resourceId=await call('reserve_learning_resource',[moduleId,'QA PDF']);
+  assert.equal(await call('finish_learning_resource',[resourceId,false]),false);
+  await assert.rejects(upload('hh-learning-pdfs','unreserved.pdf','application/pdf'));
+  await upload('hh-learning-pdfs',resourceId+'.pdf','application/pdf');
+ });
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.learning_modules')).rows.length,1);assert.equal((await d.query('select * from public.learning_resources')).rows.length,0);assert.equal((await d.query("select * from storage.objects where bucket_id='hh-learning-pdfs'")).rows.length,0);});
+ await as('authenticated',tutor,async()=>{
+  assert.equal(await call('finish_learning_resource',[resourceId,false]),true);
+  assert.equal(await call('mark_module_completion',[moduleId,student,true,0,'']),true);
+  assert.equal(await call('mark_module_completion',[moduleId,student,false,1,'']),false);
+  assert.equal(await call('mark_module_completion',[moduleId,other,true,0,'']),false);
+  assert.equal(await call('add_instructor_note',[cohort2,student,'private fixture note']),true);
+ });
+ await as('authenticated',student,async()=>{
+  assert.equal((await d.query('select * from public.learning_resources')).rows.length,1);
+  assert.equal((await d.query("select * from storage.objects where bucket_id='hh-learning-pdfs'")).rows.length,1);
+  assert.equal((await d.query('select * from public.module_completions')).rows[0].completed,true);
+  assert.equal((await d.query('select * from public.instructor_notes')).rows.length,0);
+  await assert.rejects(d.query("update public.module_completions set completed=false"));
+  await assert.rejects(call('link_guardian',[guardian,student,true]));
+  await assert.rejects(upload('hh-learning-pdfs','new.pdf','application/pdf'));
+ });
+ await as('authenticated',other,async()=>{assert.equal((await d.query('select * from public.learning_modules')).rows.length,0);assert.equal((await d.query("select * from storage.objects where bucket_id='hh-learning-pdfs'")).rows.length,0);assert.equal((await d.query('select * from public.module_completions')).rows.length,0);});
+ await as('authenticated',guardian,async()=>assert.equal((await d.query('select * from public.guardian_summary()')).rows.length,0));
+ await as('authenticated',root,async()=>{await assert.rejects(call('link_guardian',[guardian,student,false]));linkId=await call('link_guardian_email',[guardian+'@example.test',student+'@example.test',true]);assert.equal(await call('link_guardian',[guardian,student,true]),linkId);});
+ await as('authenticated',guardian,async()=>{
+  const v=(await d.query('select * from public.guardian_summary()')).rows;assert.equal(v.length,1);assert.equal(v[0].student_id,student);assert.equal(Number(v[0].completed_modules),1);
+  assert.equal((await d.query('select * from public.instructor_notes')).rows.length,0);
+  assert.equal((await d.query('select * from public.learning_resources')).rows.length,0);
+  await assert.rejects(d.query('insert into public.guardian_relationships(guardian_id,student_id,created_by) values($1,$2,$1)',[guardian,other]));
+ });
+ await as('authenticated',root,()=>call('revoke_guardian_link',[linkId]));
+ await as('authenticated',guardian,async()=>assert.equal((await d.query('select * from public.guardian_summary()')).rows.length,0));
+ await as('authenticated',tutor,async()=>{assert.equal(await call('finish_learning_resource',[resourceId,true]),true);assert.equal(await call('mark_module_completion',[moduleId,student,false,1,'corrected fixture']),true);});
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.learning_resources')).rows.length,0);assert.equal((await d.query("select * from storage.objects where bucket_id='hh-learning-pdfs'")).rows.length,0);});
  await as('authenticated',root,async()=>{await call('record_manual_payment',[student,future,1500,today,'FIXTURE-RENEW-001']);assert.equal(await call('void_manual_payment',[record,'Incorrect fixture record']),true);assert.equal(await call('void_manual_payment',[record,'Incorrect fixture record']),true);await assert.rejects(call('record_manual_payment',args));});
- await as('authenticated',student,async()=>{const states=(await d.query('select state from public.manual_payment_history(true,0)')).rows.map(x=>x.state).sort();assert.deepEqual(states,['SCHEDULED','VOIDED']);assert.equal((await d.query('select * from public.classes')).rows.length,0);});
+ await as('authenticated',student,async()=>{const states=(await d.query('select state from public.manual_payment_history(true,0)')).rows.map(x=>x.state).sort();assert.deepEqual(states,['SCHEDULED','VOIDED']);assert.equal((await d.query('select * from public.classes')).rows.length,0);assert.equal((await d.query('select * from public.learning_modules')).rows.length,0);assert.equal((await d.query('select * from public.own_learning_classes()')).rows.length,0);});
  await d.exec('update hh_private.manual_reconciliation_control set enabled=false');
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});

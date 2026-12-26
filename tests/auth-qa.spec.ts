@@ -520,3 +520,37 @@ test('Batch 9C-C reconciliation preview is locked and tutor denied',async({page,
  const tutor=await browser.newPage();await login(tutor,'tutor');await expect(tutor).toHaveURL('/dashboard/tutor');
  expect((await tutor.goto('/dashboard/tutor/reconciliation'))?.status()).toBe(404);await tutor.close();
 });
+
+test('Batch 10 learning syllabus, completion and guardian link/revoke across roles',async({page,request,browser})=>{
+ test.setTimeout(90000);
+ const seed=await request.post('http://127.0.0.1:54329/qa/seed-tracking');const {classId}=await seed.json();
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'superadmin');await expect(page).toHaveURL('/dashboard/super-admin');
+ await page.goto('/dashboard/super-admin/learning?class='+classId);
+ const create=page.locator('section').filter({has:page.getByRole('heading',{name:'Create syllabus module'})});
+ await create.getByLabel('Module title').fill('QA introduction');await create.getByLabel('Module order').fill('1');
+ await create.getByLabel('Learning objectives').fill('Safe QA objectives');await create.getByLabel('Lesson notes and practice instructions').fill('Practice in the controlled environment.');
+ await create.getByLabel('Publish to eligible learners').check();
+ await create.getByRole('button',{name:'CREATE MODULE'}).click();
+ await expect(page.getByRole('status')).toHaveText('Changes saved.');await expect(page.getByRole('heading',{name:'QA introduction'})).toBeVisible();
+ const moduleCardAdmin=page.locator('article').filter({has:page.getByRole('heading',{name:'QA introduction'})});
+ await moduleCardAdmin.getByText('Upload resource',{exact:true}).click();
+ await moduleCardAdmin.getByLabel('Resource title').fill('QA handout');
+ await moduleCardAdmin.getByLabel('PDF file (up to 3 MiB)').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')});
+ await moduleCardAdmin.getByRole('button',{name:'UPLOAD PDF'}).click();
+ await expect(page.getByRole('status')).toHaveText('Changes saved.');await expect(moduleCardAdmin.getByText('QA handout · READY')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ const tutor=await browser.newPage();await login(tutor,'tracktutor');await expect(tutor).toHaveURL('/dashboard/tutor');
+ await tutor.goto('/dashboard/tutor/learning?class='+classId);
+ const moduleCard=tutor.locator('article').filter({has:tutor.getByRole('heading',{name:'QA introduction'})});
+ await moduleCard.getByText('Mark learner completion',{exact:true}).click();await moduleCard.locator('select[name=completed]').selectOption('yes');await moduleCard.getByRole('button',{name:'SAVE COMPLETION'}).click();
+ await expect(tutor.getByRole('status')).toHaveText('Changes saved.');await tutor.close();
+ const student=await browser.newPage();await login(student,'tracklearner');await expect(student).toHaveURL('/dashboard/student');await student.goto('/dashboard/student/learning?class='+classId);
+ await expect(student.getByRole('heading',{name:'QA introduction'})).toBeVisible();await expect(student.getByText('MODULE 1 / PUBLISHED / COMPLETED',{exact:true})).toBeVisible();await expect(student.getByRole('button',{name:'CREATE MODULE'})).toHaveCount(0);await expect(student.getByText('QA handout · READY')).toBeVisible();await student.close();
+ const other=await browser.newPage();await login(other,'tutor2');await expect(other).toHaveURL('/dashboard/tutor');expect((await other.goto('/dashboard/tutor/learning?class='+classId))?.status()).toBe(404);await other.close();
+ await page.goto('/dashboard/super-admin/learning?view=guardians');await page.getByLabel('Guardian account email').fill('guardian@example.test');await page.getByLabel('Approved learner account email').fill('tracklearner@example.test');await page.getByLabel('I verified guardian authority and consent outside this system.').check();
+ await page.getByRole('button',{name:'LINK VERIFIED GUARDIAN'}).click();await expect(page.getByRole('status')).toHaveText('Changes saved.');
+ const guardian=await browser.newPage();await login(guardian,'guardian');await expect(guardian).toHaveURL('/dashboard/guardian');await guardian.goto('/dashboard/guardian/learning');await expect(guardian.getByRole('heading',{name:'QA tracklearner'})).toBeVisible();await expect(guardian.getByText('Completed modules: 1')).toBeVisible();
+ await page.goto('/dashboard/super-admin/learning?view=guardians');await page.getByLabel('Revoke this relationship and access').check();await page.getByRole('button',{name:'REVOKE LINK'}).click();await expect(page.getByRole('status')).toHaveText('Changes saved.');
+ await guardian.reload();await expect(guardian.getByRole('heading',{name:'No linked learners.'})).toBeVisible();await guardian.close();
+});

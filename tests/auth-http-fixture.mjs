@@ -22,6 +22,7 @@ const plans = programmes.flatMap((p,i)=>['MONTHLY','TRIAL'].map((kind,j)=>({
 const audit = [];
 const learningClasses = [], learningSessions = [], invitations = [], admissions = [], enrolments = [];
 const placements=[];
+const batch10Modules=[],batch10Completions=[],batch10Notes=[],batch10Links=[],batch10Resources=[],batch10Objects=new Set();
 let financeFixture=false;
 const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
@@ -161,6 +162,44 @@ const server=http.createServer(async(req,res)=>{
         if(old)Object.assign(old,record);else progressRows.push(record);
       }
       return json(res,200,'saved');
+    }
+    if(path.startsWith('/storage/v1/object/hh-learning-pdfs/')&&req.method==='POST'){
+      const s=session(req),id=path.split('/').at(-1)?.replace(/\.pdf$/,'');const r=batch10Resources.find(x=>x.id===id);
+      if(!s||!r||r.created_by!==s.u.id||r.status!=='PENDING')return fail(res,403);
+      for await(const chunk of req){void chunk;}batch10Objects.add(id);return json(res,200,{Key:'hh-learning-pdfs/'+id+'.pdf',Id:id});
+    }
+    if(['/rest/v1/learning_modules','/rest/v1/learning_resources','/rest/v1/module_completions','/rest/v1/instructor_notes','/rest/v1/learning_workspace_audit','/rest/v1/guardian_relationships','/rest/v1/rpc/own_learning_classes','/rest/v1/rpc/save_learning_module','/rest/v1/rpc/mark_module_completion','/rest/v1/rpc/add_instructor_note','/rest/v1/rpc/link_guardian_email','/rest/v1/rpc/revoke_guardian_link','/rest/v1/rpc/guardian_summary','/rest/v1/rpc/reserve_learning_resource','/rest/v1/rpc/finish_learning_resource'].includes(path)){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const root=s.u.assigned.includes('SUPER_ADMIN'),manages=c=>admin(s)||learningClasses.some(x=>x.id===c&&x.instructor_id===s.u.id&&s.u.assigned.includes('INSTRUCTOR')),own=c=>enrolments.some(e=>e.class_id===c&&e.student_id===s.u.id);
+      const filter=r=>['id','class_id','student_id','module_id','guardian_id'].every(k=>!url.searchParams.get(k)?.startsWith('eq.')||url.searchParams.get(k)==='eq.'+r[k]);
+      if(req.method==='GET'){
+        let rows=[];if(path.endsWith('/learning_modules'))rows=batch10Modules.filter(m=>manages(m.class_id)||(own(m.class_id)&&m.published&&!m.archived_at)).filter(m=>url.searchParams.get('published')!=='eq.true'||m.published).filter(m=>url.searchParams.get('archived_at')!=='is.null'||!m.archived_at);
+        if(path.endsWith('/learning_resources'))rows=batch10Resources.filter(r=>batch10Modules.some(m=>m.id===r.module_id&&(manages(m.class_id)||(own(m.class_id)&&m.published&&!m.archived_at&&r.status==='READY'))));
+        if(path.endsWith('/module_completions'))rows=batch10Completions.filter(m=>manages(m.class_id)||m.student_id===s.u.id);
+        if(path.endsWith('/instructor_notes'))rows=batch10Notes.filter(m=>admin(s)||(manages(m.class_id)&&m.author_id===s.u.id));
+        if(path.endsWith('/guardian_relationships'))rows=root?batch10Links:[];
+        return json(res,200,rows.filter(filter));
+      }
+      const d=await body(req);
+      if(path.endsWith('/own_learning_classes'))return json(res,200,learningClasses.filter(c=>own(c.id)).map(c=>({id:c.id,title:c.title})));
+      if(path.endsWith('/save_learning_module')){
+        if(!manages(d.p_class))return fail(res,403);const old=batch10Modules.find(m=>m.id===d.p_id&&m.class_id===d.p_class);
+        if(d.p_id&&(!old||old.revision!==d.p_expected))return fail(res);
+        const m={id:old?.id??randomUUID(),class_id:d.p_class,title:d.p_title,sequence_no:d.p_sequence,objectives:d.p_objectives,instructions:d.p_instructions,published:d.p_publish&&!d.p_archive,archived_at:d.p_archive?new Date().toISOString():null,revision:d.p_expected+1};
+        if(old)Object.assign(old,m);else batch10Modules.push(m);return json(res,200,m.id);
+      }
+      if(path.endsWith('/reserve_learning_resource')){const m=batch10Modules.find(x=>x.id===d.p_module);if(!m||!manages(m.class_id))return fail(res,403);const id=randomUUID();batch10Resources.push({id,module_id:m.id,title:d.p_title,created_by:s.u.id,status:'PENDING',object_path:id+'.pdf',created_at:new Date().toISOString()});return json(res,200,id);}
+      if(path.endsWith('/finish_learning_resource')){const r=batch10Resources.find(x=>x.id===d.p_id),m=r&&batch10Modules.find(x=>x.id===r.module_id);if(!m||!manages(m.class_id)||(!d.p_archive&&!batch10Objects.has(r.id)))return json(res,200,false);r.status=d.p_archive?'ARCHIVED':'READY';return json(res,200,true);}
+      if(path.endsWith('/mark_module_completion')){
+        const m=batch10Modules.find(m=>m.id===d.p_module);if(!m||!manages(m.class_id)||!enrolments.some(e=>e.class_id===m.class_id&&e.student_id===d.p_student))return json(res,200,false);
+        const old=batch10Completions.find(x=>x.module_id===m.id&&x.student_id===d.p_student);if((old?.revision??0)!==d.p_expected)return json(res,200,false);
+        const r={module_id:m.id,class_id:m.class_id,student_id:d.p_student,revision:d.p_expected+1,completed:d.p_completed};if(old)Object.assign(old,r);else batch10Completions.push(r);return json(res,200,true);
+      }
+      if(path.endsWith('/add_instructor_note')){if(!manages(d.p_class))return json(res,200,false);batch10Notes.push({id:randomUUID(),class_id:d.p_class,student_id:d.p_student,author_id:s.u.id,note:d.p_note,created_at:new Date().toISOString()});return json(res,200,true);}
+      if(path.endsWith('/link_guardian_email')){const g=users.get(d.p_guardian_email),st=users.get(d.p_student_email);if(!root||!g||!st||!d.p_verified||!admissions.some(a=>a.student_id===st.id))return fail(res);const l={id:randomUUID(),guardian_id:g.id,student_id:st.id,revoked_at:null,verified_at:new Date().toISOString()};batch10Links.push(l);return json(res,200,l.id);}
+      if(path.endsWith('/revoke_guardian_link')){const l=root&&batch10Links.find(x=>x.id===d.p_id);if(!l)return json(res,200,false);l.revoked_at=new Date().toISOString();return json(res,200,true);}
+      if(path.endsWith('/guardian_summary')){return json(res,200,batch10Links.filter(l=>l.guardian_id===s.u.id&&!l.revoked_at).flatMap(l=>enrolments.filter(e=>e.student_id===l.student_id).map(e=>({student_id:l.student_id,display_name:profile([...users.values()].find(u=>u.id===l.student_id)).display_name,class_id:e.class_id,class_title:learningClasses.find(c=>c.id===e.class_id)?.title,marked_count:0,present_count:0,progress_percent:null,completed_modules:batch10Completions.filter(m=>m.class_id===e.class_id&&m.student_id===l.student_id&&m.completed).length}))));}
+      return fail(res,404);
     }
     if(path==='/rest/v1/learning_invitations'||path==='/rest/v1/learner_admissions'||path==='/rest/v1/enrolments'||path==='/rest/v1/breaking_barriers_placements'||path.startsWith('/rest/v1/rpc/')){
       const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
