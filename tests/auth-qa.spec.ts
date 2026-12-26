@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const pw = 'Qa-fixture-password!1';
 const newPw = 'Qa-new-fixture-pass!2';
+test.beforeEach(async ({request}) => {
+  const reset = await request.post('http://127.0.0.1:54329/qa/reset');
+  expect(reset.ok()).toBeTruthy();
+});
 async function login(page: Page, name: string, password = pw) {
   await page.goto('/login');
   await page.getByLabel('Email address').fill(name+'@example.test');
@@ -204,7 +208,7 @@ test('Batch 8A admin creates class and MYT session; assigned tutor only sees own
   await page.getByLabel('End (MYT)').fill('2027-01-02T12:00');
   await page.getByRole('button',{name:'SCHEDULE SESSION'}).click();
   await expect(page.getByRole('status')).toHaveText('Session scheduled.');
-  await expect(page.getByText('QA introduction',{exact:true})).toBeVisible();
+  await expect(page.getByText('QA introduction',{exact:true}).first()).toBeVisible();
   await page.setViewportSize({width:390,height:844});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   for(const user of ['tutor','tutor2']){
@@ -214,7 +218,7 @@ test('Batch 8A admin creates class and MYT session; assigned tutor only sees own
     await other.getByRole('link',{name:'Classes & sessions'}).click();
     if(user==='tutor') {
       await expect(other.getByRole('heading',{name:'QA private cohort'})).toBeVisible();
-      await expect(other.getByText('QA introduction',{exact:true})).toBeVisible();
+      await expect(other.getByText('QA introduction',{exact:true}).first()).toBeVisible();
     } else await expect(other.getByRole('heading',{name:'No classes yet.'})).toBeVisible();
     await expect(other.getByRole('button',{name:'CREATE CLASS'})).toHaveCount(0);
     expect((await other.goto('/dashboard/super-admin/classes'))?.status()).toBe(404);

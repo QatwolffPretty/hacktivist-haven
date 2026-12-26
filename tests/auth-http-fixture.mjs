@@ -32,6 +32,17 @@ const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
 function profile(u){return {id:u.id,display_name:'QA '+u.name,account_status:u.status,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z'};}
 const sessions = new Map(), refreshes = new Map(), recoveries = new Map(), codes = new Map(), stats = { refresh: 0, password: 0 };
+// Reset synthetic state before each independent test. Never part of app code.
+const originalUsers = structuredClone(users);
+const originalPlans = structuredClone(plans);
+function resetFixture() {
+  users.clear();
+  for (const [email, user] of structuredClone(originalUsers)) users.set(email,user);
+  plans.splice(0,plans.length,...structuredClone(originalPlans));
+  for (const list of [audit,learningClasses,learningSessions,invitations,admissions,enrolments,placements,batch10Modules,batch10Completions,batch10Notes,batch10Links,batch10Resources,labFixtures,labAttemptFixtures,labResultFixtures,assessmentFixtures,assessmentAttempts,assessmentResults,eventFixtures,eventEntries,eventRegistrations,eventChallenges,attendanceRows,attendanceAudits,progressRows]) list.length=0;
+  for (const map of [batch10Objects,noticeFixtures,noticePrefs,sessions,refreshes,recoveries,codes]) map.clear();
+  financeFixture=false; stats.refresh=0; stats.password=0;
+}
 const secret = 'fixture-only-hmac-secret-not-real-credential';
 const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
 function userJSON(u) { return { id:u.id, aud:'authenticated', role:'authenticated', email:u.email, is_anonymous:false, email_confirmed_at:u.confirmed ? '2026-01-01T00:00:00Z' : null, confirmed_at:u.confirmed ? '2026-01-01T00:00:00Z' : null, created_at:'2026-01-01T00:00:00Z', updated_at:'2026-01-01T00:00:00Z', app_metadata:{provider:'email',providers:['email']}, user_metadata:{role:'SUPER_ADMIN'}, identities:[] }; }
@@ -55,6 +66,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1:54329');
   const path=url.pathname;
   try {
+    if(path==='/qa/reset'&&req.method==='POST'){resetFixture();return json(res,200,{ok:true});}
     if(path==='/qa/seed-membership'&&req.method==='POST'){financeFixture=true;return json(res,200,{ok:true});}
     if(path==='/qa/seed-placements'&&req.method==='POST'){
       const learner=users.get('onboard@example.test');
