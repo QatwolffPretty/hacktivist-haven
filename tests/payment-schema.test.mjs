@@ -16,8 +16,8 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  grant usage on schema storage to anon,authenticated;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
  const dir=new URL('../supabase/migrations/',import.meta.url);
  for(const f of (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort())await d.exec(await readFile(new URL(f,dir),'utf8'));
- const [root,admin,student,other,tutor,guardian]=Array.from({length:6},(_,i)=>'20000000-0000-4000-8000-00000000000'+(i+1));
- for(const [id,role] of [[root,'SUPER_ADMIN'],[admin,'ADMIN'],[student,'STUDENT'],[other,'STUDENT'],[tutor,'INSTRUCTOR'],[guardian,'GUARDIAN']]){
+ const [root,admin,student,other,tutor,guardian,otherTutor]=Array.from({length:7},(_,i)=>'20000000-0000-4000-8000-00000000000'+(i+1));
+ for(const [id,role] of [[root,'SUPER_ADMIN'],[admin,'ADMIN'],[student,'STUDENT'],[other,'STUDENT'],[tutor,'INSTRUCTOR'],[guardian,'GUARDIAN'],[otherTutor,'INSTRUCTOR']]){
   await d.query('insert into auth.users(id,email_confirmed_at,email) values($1,now(),$2)',[id,id+'@example.test']);
   await d.query('delete from public.user_roles where user_id=$1',[id]);await d.query('insert into public.user_roles(user_id,role) values($1,$2)',[id,role]);
  }
@@ -182,6 +182,53 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('authenticated',root,async()=>{await call('record_manual_payment',[student,future,1500,today,'FIXTURE-RENEW-001']);assert.equal(await call('void_manual_payment',[record,'Incorrect fixture record']),true);assert.equal(await call('void_manual_payment',[record,'Incorrect fixture record']),true);await assert.rejects(call('record_manual_payment',args));});
  await as('authenticated',student,async()=>{const states=(await d.query('select state from public.manual_payment_history(true,0)')).rows.map(x=>x.state).sort();assert.deepEqual(states,['SCHEDULED','VOIDED']);assert.equal((await d.query('select * from public.classes')).rows.length,0);assert.equal((await d.query('select * from public.learning_modules')).rows.length,0);assert.equal((await d.query('select * from public.own_learning_classes()')).rows.length,0);});
  await d.exec('update hh_private.manual_reconciliation_control set enabled=false');
+ // Batch 11: gated lab lifecycle, immutable outcomes, no runtime launch and direct API isolation.
+ const adult=(await d.query("insert into public.classes(programme_slug,title,instructor_id,capacity,manual_enrolment_allowed,created_by) values('adult','Lab QA', $1,5,true,$2) returning id",[tutor,root])).rows[0].id;
+ await as('authenticated',root,()=>d.query('insert into public.enrolments(class_id,student_id) values($1,$2)',[adult,student]));
+ const labArgs=[adult,null,0,'Synthetic log review','GUIDED','Review the supplied fictional log and report defensive findings.',2,false,null,false];
+ await as('authenticated',tutor,()=>assert.rejects(call('save_lab',labArgs)));
+ await d.exec('update hh_private.lab_gate set enabled=true');
+ let lab,attempt,attempt2;
+ await as('authenticated',tutor,async()=>{lab=await call('save_lab',labArgs);assert.ok(lab);await assert.rejects(call('save_lab',[cohort,null,0,'Denied','GUIDED','Synthetic',2,true,null,false]));});
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.lab_assignments')).rows.length,0);await assert.rejects(call('start_lab',[lab]));await assert.rejects(d.query('update public.lab_assignments set published=true'));});
+ await as('authenticated',tutor,()=>call('save_lab',[adult,lab,1,'Synthetic log review','GUIDED','Fictional log exercise',2,true,null,false]));
+ for(const actor of [other,guardian,tutor])await as('authenticated',actor,()=>assert.rejects(call('start_lab',[lab])));
+ await as('anon','',()=>assert.rejects(call('start_lab',[lab])));
+ await as('authenticated',student,async()=>{
+  attempt=await call('start_lab',[lab]);assert.equal(await call('start_lab',[lab]),attempt);
+  await assert.rejects(call('submit_lab',[attempt,'',false]));
+  assert.equal(await call('submit_lab',[attempt,'Synthetic evidence',false]),true);
+  assert.equal(await call('submit_lab',[attempt,'Synthetic evidence',false]),true);
+  assert.equal(await call('submit_lab',[attempt,'Different evidence',false]),false);
+  await assert.rejects(call('start_lab',[lab]));
+  await assert.rejects(call('review_lab',[attempt,'COMPLETED','self review']));
+  await assert.rejects(d.query("insert into public.runtime_instances(attempt_id,state,provider_kind,expires_at) values($1, $2,$3, now()+interval '1 hour')",[attempt,'READY','ISOLATED']));
+  await assert.rejects(d.query("update public.lab_attempts set status='OPEN'"));
+ });
+ for(const actor of [other,guardian])await as('authenticated',actor,async()=>{
+  assert.equal((await d.query('select * from public.lab_attempts')).rows.length,0);
+  assert.equal((await d.query('select * from public.lab_results')).rows.length,0);
+  await assert.rejects(call('submit_lab',[attempt,'Stolen',false]));
+  await assert.rejects(call('review_lab',[attempt,'COMPLETED','Denied']));
+ });
+ await as('authenticated',tutor,async()=>{
+  await assert.rejects(call('save_lab',[adult,lab,2,'Changed','GUIDED','Changed',5,true,null,false]));
+  assert.equal(await call('review_lab',[attempt,'NEEDS_REVISION','Add detail']),true);
+  assert.equal(await call('review_lab',[attempt,'NEEDS_REVISION','Add detail']),true);
+  assert.equal(await call('review_lab',[attempt,'COMPLETED','Changed']),false);
+ });
+ // Test result/runtime row visibility with actual rows, not only empty tables.
+ const ri=(await d.query("insert into public.runtime_instances(attempt_id,state,provider_kind,expires_at) values($1,'STOPPED','ISOLATED',now()+interval '1 hour') returning id",[attempt])).rows[0].id;
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.runtime_instances where id=$1',[ri])).rows.length,1);});
+ for(const actor of [other,guardian,otherTutor])await as('authenticated',actor,async()=>{assert.equal((await d.query('select * from public.lab_results')).rows.length,0);assert.equal((await d.query('select * from public.runtime_instances')).rows.length,0);await assert.rejects(call('review_lab',[attempt,'COMPLETED','Denied']));});
+ await as('authenticated',tutor,async()=>assert.equal((await d.query('select * from public.runtime_instances')).rows.length,1));
+ await as('authenticated',student,async()=>{attempt2=await call('start_lab',[lab]);assert.notEqual(attempt2,attempt);assert.equal(await call('submit_lab',[attempt2,'Revised evidence',false]),true);assert.equal((await d.query('select * from public.lab_results')).rows.length,1);});
+ await as('authenticated',tutor,()=>call('review_lab',[attempt2,'COMPLETED','Verified synthetic evidence']));
+ await as('authenticated',student,async()=>{await assert.rejects(call('start_lab',[lab]));assert.equal((await d.query('select * from public.lab_results')).rows.length,2);assert.equal((await d.query('select * from public.runtime_instances')).rows.length,1);});
+ await as('authenticated',tutor,()=>call('save_lab',[adult,lab,2,'Synthetic log review','GUIDED','Fictional log exercise',2,false,null,true]));
+ await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.lab_assignments')).rows.length,0);assert.equal((await d.query('select * from public.lab_attempts')).rows.length,2);});
+ await d.exec('update hh_private.lab_gate set enabled=false');
+ await as('authenticated',student,async()=>assert.equal((await d.query('select * from public.lab_attempts')).rows.length,0));
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
  }finally{await d.close();}

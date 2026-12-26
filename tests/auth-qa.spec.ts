@@ -554,3 +554,25 @@ test('Batch 10 learning syllabus, completion and guardian link/revoke across rol
  await page.goto('/dashboard/super-admin/learning?view=guardians');await page.getByLabel('Revoke this relationship and access').check();await page.getByRole('button',{name:'REVOKE LINK'}).click();await expect(page.getByRole('status')).toHaveText('Changes saved.');
  await guardian.reload();await expect(guardian.getByRole('heading',{name:'No linked learners.'})).toBeVisible();await guardian.close();
 });
+
+test('Batch 11 Cyber Lab creation, learner evidence and tutor review',async({page,request,browser})=>{
+ test.setTimeout(90000);
+ const {classId}=await (await request.post('http://127.0.0.1:54329/qa/seed-tracking')).json();
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'superadmin');await expect(page).toHaveURL('/dashboard/super-admin');
+ await page.goto('/dashboard/super-admin/labs?class='+classId);
+ await expect(page.getByText('Interactive runtime unavailable')).toBeVisible();
+ await page.getByLabel('Lab title').fill('Fictional log analysis');await page.getByLabel('Lab type').selectOption('CHALLENGE');await page.getByLabel('Exercise instructions and permitted synthetic scope').fill('Review only a supplied fictional log.');await page.getByLabel('Publish for eligible learners').check();
+ await page.getByRole('button',{name:'CREATE LAB'}).click();await expect(page.getByRole('status')).toHaveText('Lab saved.');
+ await expect(page.getByRole('heading',{name:'Fictional log analysis',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ const student=await browser.newPage();await login(student,'tracklearner');await expect(student).toHaveURL('/dashboard/student');await student.goto('/dashboard/student/labs?class='+classId);
+ await student.getByRole('button',{name:'START / RESUME ATTEMPT'}).click();await expect(student.getByRole('status')).toContainText('Attempt ready');
+ await student.getByLabel('Exercise evidence (text only)').fill('Fictional login log indicates repeated failures.');await student.getByRole('button',{name:'SUBMIT EVIDENCE'}).click();await expect(student.getByRole('status')).toContainText('Evidence submitted');
+ const tutor=await browser.newPage();await login(tutor,'tracktutor');await expect(tutor).toHaveURL('/dashboard/tutor');await tutor.goto('/dashboard/tutor/labs?class='+classId);
+ await tutor.getByLabel('Tutor feedback').fill('Verified synthetic evidence.');await tutor.getByRole('button',{name:'RECORD REVIEW'}).click();await expect(tutor.getByRole('status')).toHaveText('Review recorded.');
+ await student.reload();await expect(student.getByText('COMPLETED — Verified synthetic evidence.').first()).toBeVisible();
+ const other=await browser.newPage();await login(other,'tutor2');await expect(other).toHaveURL('/dashboard/tutor');expect((await other.goto('/dashboard/tutor/labs?class='+classId))?.status()).toBe(404);
+ const guardian=await browser.newPage();await login(guardian,'guardian');await expect(guardian).toHaveURL('/dashboard/guardian');expect((await guardian.goto('/dashboard/guardian/labs'))?.status()).toBe(404);
+ await student.close();await tutor.close();await other.close();await guardian.close();
+});

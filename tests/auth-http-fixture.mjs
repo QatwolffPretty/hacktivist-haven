@@ -23,6 +23,7 @@ const audit = [];
 const learningClasses = [], learningSessions = [], invitations = [], admissions = [], enrolments = [];
 const placements=[];
 const batch10Modules=[],batch10Completions=[],batch10Notes=[],batch10Links=[],batch10Resources=[],batch10Objects=new Set();
+const labFixtures=[],labAttemptFixtures=[],labResultFixtures=[];
 let financeFixture=false;
 const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
@@ -167,6 +168,25 @@ const server=http.createServer(async(req,res)=>{
       const s=session(req),id=path.split('/').at(-1)?.replace(/\.pdf$/,'');const r=batch10Resources.find(x=>x.id===id);
       if(!s||!r||r.created_by!==s.u.id||r.status!=='PENDING')return fail(res,403);
       for await(const chunk of req){void chunk;}batch10Objects.add(id);return json(res,200,{Key:'hh-learning-pdfs/'+id+'.pdf',Id:id});
+    }
+    if(['/rest/v1/lab_assignments','/rest/v1/lab_attempts','/rest/v1/lab_results','/rest/v1/rpc/lab_workspace_open','/rest/v1/rpc/save_lab','/rest/v1/rpc/start_lab','/rest/v1/rpc/submit_lab','/rest/v1/rpc/review_lab'].includes(path)){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const manages=c=>admin(s)||learningClasses.some(x=>x.id===c&&x.instructor_id===s.u.id&&s.u.assigned.includes('INSTRUCTOR'));
+      const own=c=>enrolments.some(e=>e.class_id===c&&e.student_id===s.u.id)&&s.u.assigned.includes('STUDENT');
+      const canAttempt=a=>manages(a.class_id)||a.student_id===s.u.id;
+      if(req.method==='GET'){
+        let rows=path.endsWith('/lab_assignments')?labFixtures.filter(l=>manages(l.class_id)||(own(l.class_id)&&l.published&&!l.archived_at)):path.endsWith('/lab_attempts')?labAttemptFixtures.filter(canAttempt):labResultFixtures.filter(r=>labAttemptFixtures.some(a=>a.id===r.attempt_id&&canAttempt(a)));
+        rows=rows.filter(r=>['id','class_id','student_id','published'].every(k=>!url.searchParams.get(k)?.startsWith('eq.')||url.searchParams.get(k)==='eq.'+r[k])).filter(r=>url.searchParams.get('archived_at')!=='is.null'||!r.archived_at);
+        return json(res,200,rows);
+      }
+      const d=await body(req),stamp=new Date().toISOString();
+      if(path.endsWith('/lab_workspace_open'))return json(res,200,true);
+      if(path.endsWith('/save_lab')){if(!manages(d.p_class))return fail(res,403);const old=labFixtures.find(l=>l.id===d.p_id);const l={id:old?.id??randomUUID(),class_id:d.p_class,title:d.p_title,kind:d.p_kind,instructions:d.p_instructions,max_attempts:d.p_max,published:d.p_publish,archived_at:d.p_archive?stamp:null,due_at:d.p_due,revision:d.p_expected+1,created_by:s.u.id,updated_at:stamp};if(old)Object.assign(old,l);else labFixtures.push(l);return json(res,200,l.id);}
+      if(path.endsWith('/start_lab')){const l=labFixtures.find(l=>l.id===d.p_lab);if(!l||!own(l.class_id)||!l.published||l.archived_at)return fail(res,403);const old=labAttemptFixtures.find(a=>a.lab_id===l.id&&a.student_id===s.u.id&&a.status==='OPEN');if(old)return json(res,200,old.id);const a={id:randomUUID(),lab_id:l.id,class_id:l.class_id,student_id:s.u.id,attempt_no:1,status:'OPEN',evidence:null,created_at:stamp,submitted_at:null};labAttemptFixtures.push(a);return json(res,200,a.id);}
+      const a=labAttemptFixtures.find(a=>a.id===d.p_attempt);if(!a)return fail(res,403);
+      if(path.endsWith('/submit_lab')){if(a.student_id!==s.u.id||a.status!=='OPEN')return fail(res,403);Object.assign(a,{status:d.p_abandon?'ABANDONED':'SUBMITTED',evidence:d.p_abandon?null:d.p_evidence,submitted_at:d.p_abandon?null:stamp});return json(res,200,true);}
+      if(path.endsWith('/review_lab')){if(!manages(a.class_id)||a.student_id===s.u.id||a.status!=='SUBMITTED')return fail(res,403);labResultFixtures.push({attempt_id:a.id,outcome:d.p_outcome,feedback:d.p_feedback,reviewed_by:s.u.id,reviewed_at:stamp});return json(res,200,true);}
+      return fail(res,404);
     }
     if(['/rest/v1/learning_modules','/rest/v1/learning_resources','/rest/v1/module_completions','/rest/v1/instructor_notes','/rest/v1/learning_workspace_audit','/rest/v1/guardian_relationships','/rest/v1/rpc/own_learning_classes','/rest/v1/rpc/save_learning_module','/rest/v1/rpc/mark_module_completion','/rest/v1/rpc/add_instructor_note','/rest/v1/rpc/link_guardian_email','/rest/v1/rpc/revoke_guardian_link','/rest/v1/rpc/guardian_summary','/rest/v1/rpc/reserve_learning_resource','/rest/v1/rpc/finish_learning_resource'].includes(path)){
       const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
