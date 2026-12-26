@@ -11,7 +11,7 @@ export const metadata={title:'Notifications',robots:{index:false,follow:false}};
 const notices:Record<string,string>={read:'Marked as read.',saved:'Preferences saved.',swept:'Reminder sweep completed. Existing reminders were not duplicated.',failed:'Action unavailable or denied.'};
 export default async function Inbox({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{page?:string;notice?:string}>}){
  const {role}=await params,q=await searchParams,a=await readAccount();
- if(a.status==='signed-out')redirect('/login');if(!learningWorkspaceEnabled()||a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
+ if(a.status==='signed-out')redirect('/login');if(!(await learningWorkspaceEnabled())||a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
  const db=await createClient(),gate=await db.rpc('inbox_open'),page=Math.min(1000,Math.max(1,Number(q.page)||1)),offset=(Math.floor(page)-1)*25;
  const [rows,pref]=gate.data?await Promise.all([db.from('notifications').select('id,kind,message,created_at,read_at').eq('recipient_id',a.account.id).order('created_at',{ascending:false}).order('id').range(offset,offset+25),db.from('notification_preferences').select('reminders').eq('recipient_id',a.account.id).maybeSingle()]):[{data:null,error:true},{data:null,error:true}];
  const base='/dashboard/'+role+'/notifications',hidden=<input type="hidden" name="role" value={role}/>;

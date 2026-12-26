@@ -7,7 +7,7 @@ import {createClient} from '@/lib/supabase/server';
 import {parseUuid} from '@/lib/admin/policy';
 async function ctx(f:FormData){
  const role=f.get('role'), a=await readAccount();
- if(!learningWorkspaceEnabled()||typeof role!=='string'||a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
+ if(!(await learningWorkspaceEnabled())||typeof role!=='string'||a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
  return {role,db:await createClient(),base:'/dashboard/'+role+'/notifications?notice='};
 }
 export async function markRead(f:FormData){const {db,base}=await ctx(f), id=parseUuid(f.get('id'));if(!id)redirect(base+'failed');const r=await db.rpc('mark_notice',{p_id:id});redirect(base+(r.error||!r.data?'failed':'read'));}
