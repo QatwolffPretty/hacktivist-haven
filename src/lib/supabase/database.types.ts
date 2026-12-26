@@ -12,6 +12,8 @@ export type Database = {
   }
   public: {
     Tables: {
+      session_publications: {Row:{session_id:string;public_title:string;published:boolean;updated_by:string;updated_at:string};Insert:never;Update:never;Relationships:[]}
+
       stripe_orders: {
         Row: {id:string;student_id:string;plan_id:string;billing_month:string;amount_sen:number;state:string;price_id:string;session_id:string|null;payment_intent_id:string|null;created_at:string;paid_at:string|null}
         Insert: never
@@ -1690,6 +1692,9 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      public_class_schedule: {Args:{p_start:string;p_end:string};Returns:{id:string;title:string;programme:string;starts_at:string;ends_at:string;seats_remaining:number|null}[]}
+      publish_class_session: {Args:{p_session:string;p_title:string;p_publish:boolean};Returns:boolean}
+
       stripe_checkout_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       stripe_checkout_quote: { Args: Record<PropertyKey, never>; Returns: number | null }
 
