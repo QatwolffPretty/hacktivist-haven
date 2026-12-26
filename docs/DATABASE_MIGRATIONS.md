@@ -40,3 +40,6 @@ Adds the private default-off reconciliation control, immutable monthly payment s
 
 ## Batch 12 — assessments and certificates (2026-12-26)
 `20261226034305_assessments_certificates.sql` adds six RLS-protected public tables, private answer keys and a locked QA gate. Applied to existing HH-dev only; enabled gate and signed-in verification after checking all six tables have RLS, no anonymous SELECT or raw authenticated writes. No real assessments, enrolments or certificates seeded. The migration defaults disabled; never enable against real commerce without release review.
+
+## Batch 13 — events and CTF
+`20261226035632_events_ctf.sql`: events, entry groups, registrations, challenges, audit, private flag digests/attempts/hints/solves and QA-only control. Applied to HH-dev; verified RLS/grants before enabling gate; no hosted fixtures. No production changes.

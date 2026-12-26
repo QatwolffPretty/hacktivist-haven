@@ -21,7 +21,7 @@ The numbering is a delivery breakdown of the original blueprint phases 0–13, n
 | 10 | Syllabus, resource permissions, instructor operations, attendance/progress, guardian linkage and children's privacy | QA implementation: class syllabus, private PDF, completion, paid roster and verified guardian summary; full child admission, scanning and release acceptance pending |
 | 11 | Cyber Lab application-management layer; isolated runtime provider boundary | QA implementation: guided/challenge assignments, attempts, evidence, tutor review, private runtime metadata; interactive execution unavailable, release acceptance pending |
 | 12 | Practical assessments, learning rank transitions, explicit certificate eligibility/issuance/verification | QA implementation; anonymous verification, grade correction, certificate PDF and hosted acceptance pending |
-| 13 | Events, team registration, CTF flags/hints/scoring/scoreboards | Pending |
+| 13 | Events, team registration, CTF flags/hints/scoring/scoreboards | QA implementation; public/paid events, artifact runtime, team corrections and hosted acceptance pending |
 | 14 | Notifications/delivery/reminders, reporting, comparison filters and safe CSV exports | Pending |
 | 15 | Staging acceptance, full RLS/API/security/backup-restore checks, monitoring, docs/policies, deployment and rollback | Pending; explicit production approval required |
 

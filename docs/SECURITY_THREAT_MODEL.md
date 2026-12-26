@@ -17,3 +17,6 @@ No runtime is available; arbitrary commands, URLs and flags are not executed. Le
 
 ### Batch 12
 Private keys and gate deny all client table access. New public tables read through RLS, writes only via checked private functions and invoker RPCs. Answer comparison is deterministic and attempt-capped; no arbitrary code execution. Certificates preserve snapshots and explicit revocation. Signed-in verification only returns a status for unguessable UUID, no PII; anonymous public verification and throttling not enabled. Existing advisor WARNs for `rls_auto_enable` and leaked-password protection remain release blockers to review.
+
+### Batch 13 — CTF
+No learner code execution. Flags hashed with random salt in inaccessible private table; input must be synthetic and sufficiently unpredictable. Attempts store only outcomes. Event lock and per-user advisory lock enforce capacity, team/attempt limits and scoring; unique constraints protect solves/hint charges. Scoreboard uses scoped role/entry checks. Existing advisor warnings for rls_auto_enable and leaked-password protection persist; lock QA gate outside development.

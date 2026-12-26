@@ -68,3 +68,6 @@ Admin/Super Admin: manage class labs and review submissions, not own submissions
 - Approved eligible student: submit own attempts, view own scores and feedback; no direct scores, answer keys, certificate issuance, or rank mutation.
 - Super Admin only: configure certificate rule, explicitly issue to another eligible learner, revoke with reason; correction is revoke and reissue, preserving historical records.
 - Linked verified guardian: certificate records only, no attempt evidence or grade mutation. Anonymous certificate verification deferred until release.
+
+### Batch 13 — Events & CTF
+Super Admin/Admin and assigned tutor manage class events. Eligible approved student reads own class published events, registers once, sees challenges after start, submits flags and unlocks hints for own entry during active event, accesses alias-only event scoreboard. Guardian/public/nonparticipants denied CTF actions and scoreboard. Flags and score/hint/attempt ledgers remain private; no direct client DML. No paid or public event workflow yet.
