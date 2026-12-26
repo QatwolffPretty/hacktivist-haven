@@ -26,3 +26,12 @@ export function matchesStripePrice(expected:NonNullable<ReturnType<typeof stripe
   return price.id===expected.id && product===expected.product && price.active && price.livemode && price.currency==='myr' && price.unit_amount===expected.amount &&
   (expected.mode==='subscription'?price.type==='recurring' && price.recurring?.interval==='month' && price.recurring.interval_count===1 && price.recurring.usage_type==='licensed':price.type==='one_time' && !price.recurring);
 }
+
+// Signature verification operates on raw request bytes; injected SDK permits
+// offline signed-fixture tests without a configured live key or Stripe calls.
+export function verifyLiveStripePayload<T extends {livemode:boolean}>(verify:(raw:string,signature:string,secret:string)=>T,raw:string,signature:string,secret:string){
+ if(!signature||!secret.startsWith('whsec_'))throw new Error('Stripe signature unavailable');
+ const event=verify(raw,signature,secret);
+ if(!event.livemode)throw new Error('Non-live event rejected');
+ return event;
+}
