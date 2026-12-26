@@ -1,4 +1,5 @@
 import 'server-only';
+import { databaseEnvironmentAllowed } from '@/lib/release/policy';
 
 function trustedOrigin(
   raw: string | undefined,
@@ -36,7 +37,7 @@ function trustedOrigin(
 }
 
 export function authConfig() {
-  if (process.env.HH_ENABLE_AUTH !== 'true') {
+  if (process.env.HH_ENABLE_AUTH !== 'true' || !databaseEnvironmentAllowed(process.env)) {
     return null;
   }
 
