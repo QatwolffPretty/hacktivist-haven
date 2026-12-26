@@ -12,6 +12,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      notifications: {
+        Row: {
+          created_at: string
+          dedupe_key: string
+          id: string
+          kind: string
+          message: string
+          read_at: string | null
+          recipient_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dedupe_key: string
+          id?: string
+          kind: string
+          message: string
+          read_at?: string | null
+          recipient_id: string
+        }
+        Update: {
+          created_at?: string
+          dedupe_key?: string
+          id?: string
+          kind?: string
+          message?: string
+          read_at?: string | null
+          recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_preferences: {
+        Row: {
+          recipient_id: string
+          reminders: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          recipient_id: string
+          reminders?: boolean
+        }
+        Update: {
+          recipient_id?: string
+          reminders?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       events: {
         Row: {
           capacity: number
@@ -1620,6 +1683,24 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      inbox_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      mark_notice: { Args: { p_id: string }; Returns: boolean }
+      set_notice_preferences: {
+        Args: { p_reminders: boolean }
+        Returns: boolean
+      }
+      sweep_notices: { Args: Record<PropertyKey, never>; Returns: number }
+      report_rows: {
+        Args: {
+          p_class: string | null
+          p_end: string
+          p_group: string
+          p_instructor: string | null
+          p_programme: string | null
+          p_start: string
+        }
+        Returns: Json
+      }
       events_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       save_event: {
         Args: {
