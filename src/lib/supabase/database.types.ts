@@ -12,6 +12,288 @@ export type Database = {
   }
   public: {
     Tables: {
+      lab_assignments: {
+        Row: {
+          archived_at: string | null
+          class_id: string
+          created_by: string
+          due_at: string | null
+          id: string
+          instructions: string
+          kind: string
+          max_attempts: number
+          published: boolean
+          revision: number
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          class_id: string
+          created_by: string
+          due_at?: string | null
+          id?: string
+          instructions: string
+          kind: string
+          max_attempts: number
+          published?: boolean
+          revision?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          class_id?: string
+          created_by?: string
+          due_at?: string | null
+          id?: string
+          instructions?: string
+          kind?: string
+          max_attempts?: number
+          published?: boolean
+          revision?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_assignments_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_assignments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_attempts: {
+        Row: {
+          attempt_no: number
+          class_id: string
+          created_at: string
+          evidence: string | null
+          id: string
+          lab_id: string
+          status: string
+          student_id: string
+          submitted_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_no: number
+          class_id: string
+          created_at?: string
+          evidence?: string | null
+          id?: string
+          lab_id: string
+          status?: string
+          student_id: string
+          submitted_at?: string | null
+        }
+        Update: {
+          attempt_no?: number
+          class_id?: string
+          created_at?: string
+          evidence?: string | null
+          id?: string
+          lab_id?: string
+          status?: string
+          student_id?: string
+          submitted_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_attempts_lab_id_class_id_fkey"
+            columns: ["lab_id", "class_id"]
+            isOneToOne: false
+            referencedRelation: "lab_assignments"
+            referencedColumns: ["id", "class_id"]
+          },
+          {
+            foreignKeyName: "lab_attempts_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_results: {
+        Row: {
+          attempt_id: string
+          feedback: string
+          outcome: string
+          reviewed_at: string
+          reviewed_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          feedback: string
+          outcome: string
+          reviewed_at?: string
+          reviewed_by: string
+        }
+        Update: {
+          attempt_id?: string
+          feedback?: string
+          outcome?: string
+          reviewed_at?: string
+          reviewed_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_results_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: true
+            referencedRelation: "lab_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_results_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_audit_events: {
+        Row: {
+          actor_id: string
+          attempt_id: string | null
+          class_id: string
+          created_at: string
+          event: string
+          id: string
+          lab_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          attempt_id?: string | null
+          class_id: string
+          created_at?: string
+          event: string
+          id?: string
+          lab_id: string
+        }
+        Update: {
+          actor_id?: string
+          attempt_id?: string | null
+          class_id?: string
+          created_at?: string
+          event?: string
+          id?: string
+          lab_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_audit_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_audit_events_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "lab_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_audit_events_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_audit_events_lab_id_fkey"
+            columns: ["lab_id"]
+            isOneToOne: false
+            referencedRelation: "lab_assignments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      runtime_instances: {
+        Row: {
+          attempt_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          provider_kind: string
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          provider_kind: string
+          state: string
+          updated_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          provider_kind?: string
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "runtime_instances_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: true
+            referencedRelation: "lab_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      runtime_audit_events: {
+        Row: {
+          created_at: string
+          id: string
+          instance_id: string
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          instance_id: string
+          state: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          instance_id?: string
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "runtime_audit_events_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "runtime_instances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learning_modules: {
         Row: {
           archived_at: string | null
@@ -785,6 +1067,31 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      save_lab: {
+        Args: {
+          p_archive: boolean
+          p_class: string
+          p_due: string | null
+          p_expected: number
+          p_id: string | null
+          p_instructions: string
+          p_kind: string
+          p_max: number
+          p_publish: boolean
+          p_title: string
+        }
+        Returns: string
+      }
+      start_lab: { Args: { p_lab: string }; Returns: string }
+      submit_lab: {
+        Args: { p_abandon: boolean; p_attempt: string; p_evidence: string }
+        Returns: boolean
+      }
+      review_lab: {
+        Args: { p_attempt: string; p_feedback: string; p_outcome: string }
+        Returns: boolean
+      }
+      lab_workspace_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       own_learning_classes: {
         Args: Record<PropertyKey, never>
         Returns: {
