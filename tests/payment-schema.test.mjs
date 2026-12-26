@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 test('QA invoice and receipt lifecycle, isolation, immutable prices and transactional QA membership fulfilment',async()=>{
  const d=new PGlite();await d.waitReady;
  try {
- await d.exec(`create role anon nologin;create role authenticated nologin;create schema auth;
+ await d.exec(`create role anon nologin;create role authenticated nologin;create role service_role nologin;create schema auth;
  create table auth.users(id uuid primary key,is_anonymous boolean default false,email_confirmed_at timestamptz,email text);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;
@@ -393,6 +393,52 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
   await assert.rejects(call('qa_reserve_receipt',[invoice,'image/png']));
  });
  await as('anon','',()=>assert.rejects(call('production_workspace_open')));
+
+ // Live Stripe orders: no network or charges; service-only RPCs receive synthetic verified facts.
+ const stripePrice='price_1UquDM3W3WRtjrtjXVu5odRh';
+ const stripeMonth=month>='2027-01-01'?month:future;
+ await as('service_role','',()=>assert.rejects(call('stripe_reserve',[other,stripeMonth,1500,stripePrice])));
+ await d.query("select set_config('request.jwt.claim.sub',$1,false)",[root]);
+ await d.exec("update hh_private.stripe_control set enabled=true; update public.membership_plans set price_sen=1500 where programme_slug='special-breaking-barriers-2027' and kind='MONTHLY'");
+ await as('service_role','',()=>assert.rejects(call('stripe_reserve',[other,stripeMonth,1500,stripePrice]))); // suspended
+ await d.query("update public.profiles set account_status='ACTIVE' where id=$1",[other]);
+ await as('authenticated',other,async()=>{
+  assert.equal(await call('stripe_checkout_open'),true);
+  await assert.rejects(call('stripe_reserve',[other,stripeMonth,1500,stripePrice]));
+  await assert.rejects(call('stripe_risk_event',['evt_fake','pi_fake','refund']));
+ });
+ await as('anon','',()=>assert.rejects(call('stripe_checkout_open')));
+ await as('service_role','',async()=>{
+  await assert.rejects(call('stripe_reserve',[other,stripeMonth,1,stripePrice]));
+  await assert.rejects(call('stripe_reserve',[other,stripeMonth,1500,'price_wrong']));
+ });
+ let stripeOrder;
+ await as('service_role','',async()=>{
+  stripeOrder=await call('stripe_reserve',[other,stripeMonth,1500,stripePrice]);
+  assert.equal((await call('stripe_reserve',[other,stripeMonth,1500,stripePrice])).id,stripeOrder.id);
+  assert.equal(await call('stripe_bind',[stripeOrder.id,'cs_live_fixture']),true);
+  await assert.rejects(call('stripe_session_event',['evt_wrong','cs_live_fixture','PAID',1,stripePrice,'pi_fixture',new Date().toISOString()]));
+  assert.equal(await call('stripe_session_event',['evt_pending','cs_live_fixture','PENDING',1500,stripePrice,null,null]),true);
+ });
+ await as('authenticated',other,async()=>{
+  const rows=(await d.query('select id,state,amount_sen from public.stripe_orders')).rows;
+  assert.deepEqual(rows,[{id:stripeOrder.id,state:'PENDING',amount_sen:1500}]);
+  await assert.rejects(d.query("update public.stripe_orders set state='PAID'"));
+  await assert.rejects(d.query('select session_id from public.stripe_orders'));
+ });
+ await as('authenticated',student,async()=>assert.equal((await d.query('select id from public.stripe_orders')).rows.length,0));
+ await as('authenticated',root,()=>assert.rejects(call('record_manual_payment',[other,stripeMonth,1500,today,'STRIPE-DUPLICATE'])));
+ await as('service_role','',async()=>{
+  const paid=['evt_paid','cs_live_fixture','PAID',1500,stripePrice,'pi_fixture',new Date().toISOString()];
+  assert.equal(await call('stripe_session_event',paid),true);
+  assert.equal(await call('stripe_session_event',paid),true);
+  assert.equal(await call('stripe_session_event',['evt_late','cs_live_fixture','FAILED',1500,stripePrice,null,null]),true);
+ });
+ assert.equal((await row('stripe_orders',stripeOrder.id)).state,'PAID');
+ assert.equal((await d.query("select hh_private.stripe_paid_at($1,$2,$3::date::timestamp at time zone 'Asia/Kuala_Lumpur') as allowed",[other,cohort,stripeMonth])).rows[0].allowed,true);
+ await as('service_role','',()=>call('stripe_risk_event',['evt_refund','pi_fixture','refund']));
+ assert.equal((await row('stripe_orders',stripeOrder.id)).state,'REVIEW');
+ assert.equal((await d.query("select hh_private.stripe_paid_at($1,$2,$3::date::timestamp at time zone 'Asia/Kuala_Lumpur') as allowed",[other,cohort,stripeMonth])).rows[0].allowed,false);
  await d.exec("update hh_private.release_mode set mode='LOCKED'");
  await as('authenticated',root,async()=>{
   assert.equal(await call('production_workspace_open'),false);

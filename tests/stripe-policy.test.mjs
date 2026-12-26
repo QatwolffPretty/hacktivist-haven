@@ -32,3 +32,18 @@ test('Stripe SDK verifies synthetic signed webhook and rejects tampering (no Str
  assert.equal(sdk.webhooks.constructEvent(payload,header,secret).id,'evt_fixture');
  assert.throws(()=>sdk.webhooks.constructEvent(payload+' ',header,secret));
 });
+
+test('raw signed Stripe fixtures accept authentic live-mode payloads only',async()=>{
+ const {default:Stripe}=await import('stripe');
+ const {verifyLiveStripePayload}=await import('../src/lib/billing/stripe-policy.ts');
+ const stripe=new Stripe('fixture_not_a_real_key');
+ const secret='whsec_offline_fixture';
+ const raw=JSON.stringify({id:'evt_fixture',object:'event',livemode:true,type:'checkout.session.completed',data:{object:{}}});
+ const signature=stripe.webhooks.generateTestHeaderString({payload:raw,secret});
+ const verify=(body,sig,key)=>stripe.webhooks.constructEvent(body,sig,key);
+ assert.equal(verifyLiveStripePayload(verify,raw,signature,secret).id,'evt_fixture');
+ assert.throws(()=>verifyLiveStripePayload(verify,raw+' ',signature,secret));
+ assert.throws(()=>verifyLiveStripePayload(verify,raw,signature,'whsec_wrong'));
+ const nonLive=raw.replace('"livemode":true','"livemode":false');
+ assert.throws(()=>verifyLiveStripePayload(verify,nonLive,stripe.webhooks.generateTestHeaderString({payload:nonLive,secret}),secret));
+});
