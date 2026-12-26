@@ -12,6 +12,242 @@ export type Database = {
   }
   public: {
     Tables: {
+      events: {
+        Row: {
+          capacity: number
+          class_id: string
+          created_at: string
+          created_by: string
+          description: string
+          ends_at: string
+          id: string
+          kind: string
+          participation: string
+          registration_closes_at: string
+          starts_at: string
+          status: string
+          team_limit: number
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          capacity: number
+          class_id: string
+          created_at?: string
+          created_by: string
+          description: string
+          ends_at: string
+          id?: string
+          kind: string
+          participation: string
+          registration_closes_at: string
+          starts_at: string
+          status?: string
+          team_limit: number
+          title: string
+        }
+        Update: {
+          capacity?: number
+          class_id?: string
+          created_at?: string
+          created_by?: string
+          description?: string
+          ends_at?: string
+          id?: string
+          kind?: string
+          participation?: string
+          registration_closes_at?: string
+          starts_at?: string
+          status?: string
+          team_limit?: number
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "events_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ctf_entries: {
+        Row: {
+          alias: string
+          created_at: string
+          created_by: string
+          event_id: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alias: string
+          created_at?: string
+          created_by: string
+          event_id: string
+          id?: string
+        }
+        Update: {
+          alias?: string
+          created_at?: string
+          created_by?: string
+          event_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ctf_entries_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ctf_entries_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_registrations: {
+        Row: {
+          entry_id: string
+          event_id: string
+          registered_at: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          entry_id: string
+          event_id: string
+          registered_at?: string
+          student_id: string
+        }
+        Update: {
+          entry_id?: string
+          event_id?: string
+          registered_at?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_registrations_entry_id_event_id_fkey"
+            columns: ["entry_id", "event_id"]
+            isOneToOne: false
+            referencedRelation: "ctf_entries"
+            referencedColumns: ["id", "event_id"]
+          },
+          {
+            foreignKeyName: "event_registrations_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      challenges: {
+        Row: {
+          category: string
+          created_at: string
+          description: string
+          event_id: string
+          has_hint: boolean
+          hint_penalty: number
+          id: string
+          points: number
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          description: string
+          event_id: string
+          has_hint: boolean
+          hint_penalty: number
+          id?: string
+          points: number
+          title: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string
+          event_id?: string
+          has_hint?: boolean
+          hint_penalty?: number
+          id?: string
+          points?: number
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "challenges_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_audit: {
+        Row: {
+          actor_id: string
+          created_at: string
+          event: string
+          event_id: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          created_at?: string
+          event: string
+          event_id: string
+          id?: string
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          event?: string
+          event_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_audit_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_audit_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assessment_audit: {
         Row: {
           actor_id: string
@@ -1384,6 +1620,69 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      events_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      save_event: {
+        Args: {
+          p_capacity: number
+          p_class: string
+          p_close: string
+          p_description: string
+          p_end: string
+          p_id: string | null
+          p_kind: string
+          p_participation: string
+          p_start: string
+          p_team_limit: number
+          p_title: string
+        }
+        Returns: string
+      }
+      event_transition: {
+        Args: { p_event: string; p_state: string }
+        Returns: boolean
+      }
+      create_challenge: {
+        Args: {
+          p_category: string
+          p_description: string
+          p_event: string
+          p_flag: string
+          p_hint: string
+          p_penalty: number
+          p_points: number
+          p_title: string
+        }
+        Returns: string
+      }
+      register_event: {
+        Args: { p_alias: string; p_event: string; p_join: string | null }
+        Returns: string
+      }
+      unlock_ctf_hint: { Args: { p_challenge: string }; Returns: string }
+      submit_ctf_flag: {
+        Args: { p_challenge: string; p_flag: string; p_request: string }
+        Returns: string
+      }
+      ctf_scoreboard: {
+        Args: { p_event: string }
+        Returns: {
+          alias: string
+          last_solve: string
+          score: number
+          solves: number
+        }[]
+      }
+      my_ctf_progress: {
+        Args: { p_event: string }
+        Returns: {
+          attempts: number
+          challenge_id: string
+          hint_text: string
+          hint_unlocked: boolean
+          points_awarded: number
+          solved: boolean
+        }[]
+      }
       assessments_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       create_assessment: {
         Args: {
