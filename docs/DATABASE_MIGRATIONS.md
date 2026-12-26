@@ -32,3 +32,6 @@ See BATCH8E_BREAKING_BARRIERS_COHORTS.md for hosted dev migration IDs and local 
 
 ### 20261226004749_manual_payment_reconciliation.sql
 Adds the private default-off reconciliation control, immutable monthly payment snapshot ledger, protected record/void/history procedures, independent paid schedule policies, and suppression of QA schedule entitlements when live reconciliation is enabled. No real payment rows or accounts are seeded. Hosted activation is a separate release action, not a migration side effect.
+
+## Batch 10 — Learning workspace
+`20261226010115_learning_workspace.sql`: six RLS-enabled tables for class syllabus, PDF resources, class/module completion, audit, instructor-only notes and verified guardian relationships. Private PDF Storage bucket (3 MiB, PDF-only) with reservation-based INSERT and eligibility-based SELECT; no public URLs or raw mutation grants. Reuses existing attendance, progress and enrolment tables. Explicit paid Breaking Barriers enrolment checks active paid placement and capacity; historical enrolments do not bypass term expiry. Guardian linkage is Super Admin-only with separate verified accounts and documented offline consent/authority verification; revoked links lose summary access. Hosted HH-dev migration version `20261226010703`; live reconciliation gate remained false. No real learners or assets seeded.

@@ -45,3 +45,17 @@ All principals forbidden direct INSERT/UPDATE/DELETE against tracking tables; ve
 ## Batch 8D — calendar and programme drafts
 - Calendar inherits classes/sessions RLS: Admin/Super Admin all permitted records, tutor assigned classes, approved learner own enrolled classes; guardian-only and anonymous denied. No new data grant.
 - Programme draft creation: active verified Super Admin only, guarded by server route/action and database RPC. Admin can view/edit existing permitted prices via the pre-existing price workflow, not create new drafts. Anonymous/ordinary user cannot read inactive programme/plan, and all client direct catalogue insert/delete remains forbidden. No draft access can activate membership or override student verification. Programme publication remains forbidden for special drafts under this migration.
+
+## Batch 10 learning workspace (QA)
+| Capability | Super Admin | Admin | Assigned tutor | Eligible student | Linked guardian |
+|---|---|---|---|---|---|
+| Syllabus create/edit/publish/archive | Yes | Yes | Own assigned class | No | No |
+| PDF reserve/upload/archive | Yes | Yes | Own assigned class | No | No |
+| Ready PDF download | Yes | Yes | Own assigned class | Own eligible published module | No |
+| Confirm paid class enrolment | Yes | Yes | No | No | No |
+| Mark module completion | Yes | Yes | Own assigned class, enrolled eligible learner | Read own only | Count only |
+| Private instructor notes | Read/add | Read/add | Author only while assigned | No | No |
+| Guardian relationship link/revoke | Verified separate accounts and attestation | No | No | No | No |
+| Guardian summary | No by guardian route without role/link | No by guardian route without role/link | No | No | Own active verified link only |
+
+No direct write grants on new tables. Guardian summary excludes email, private notes, bank data, resources, assessments and identities unrelated to explicitly linked learners. Not a complete child-account consent, age verification, account provisioning or purchase workflow; keep child signup disabled until independently accepted. Module ownership follows existing class tutor assignment; independent per-module tutor delegation and graded submissions remain deferred.
