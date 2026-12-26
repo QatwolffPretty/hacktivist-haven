@@ -12,6 +12,323 @@ export type Database = {
   }
   public: {
     Tables: {
+      assessment_audit: {
+        Row: {
+          actor_id: string
+          class_id: string
+          created_at: string
+          event: string
+          id: string
+          subject_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          class_id: string
+          created_at?: string
+          event: string
+          id?: string
+          subject_id: string
+        }
+        Update: {
+          actor_id?: string
+          class_id?: string
+          created_at?: string
+          event?: string
+          id?: string
+          subject_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_audit_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assessment_audit_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assessment_results: {
+        Row: {
+          feedback: string
+          passed: boolean
+          reviewed_at: string
+          reviewed_by: string | null
+          score: number
+          submission_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          feedback: string
+          passed: boolean
+          reviewed_at?: string
+          reviewed_by?: string | null
+          score: number
+          submission_id: string
+        }
+        Update: {
+          feedback?: string
+          passed?: boolean
+          reviewed_at?: string
+          reviewed_by?: string | null
+          score?: number
+          submission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_results_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assessment_results_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: true
+            referencedRelation: "assessment_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assessment_submissions: {
+        Row: {
+          answer: string
+          assessment_id: string
+          attempt_no: number
+          class_id: string
+          evidence: string
+          id: string
+          student_id: string
+          submitted_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer: string
+          assessment_id: string
+          attempt_no: number
+          class_id: string
+          evidence: string
+          id: string
+          student_id: string
+          submitted_at?: string
+        }
+        Update: {
+          answer?: string
+          assessment_id?: string
+          attempt_no?: number
+          class_id?: string
+          evidence?: string
+          id?: string
+          student_id?: string
+          submitted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_submissions_assessment_id_class_id_fkey"
+            columns: ["assessment_id", "class_id"]
+            isOneToOne: false
+            referencedRelation: "assessments"
+            referencedColumns: ["id", "class_id"]
+          },
+          {
+            foreignKeyName: "assessment_submissions_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assessments: {
+        Row: {
+          class_id: string
+          created_at: string
+          created_by: string
+          id: string
+          instructions: string
+          mandatory: boolean
+          max_attempts: number
+          mode: string
+          pass_score: number
+          published: boolean
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          instructions: string
+          mandatory: boolean
+          max_attempts: number
+          mode: string
+          pass_score: number
+          published: boolean
+          title: string
+        }
+        Update: {
+          class_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          instructions?: string
+          mandatory?: boolean
+          max_attempts?: number
+          mode?: string
+          pass_score?: number
+          published?: boolean
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessments_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assessments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      certificate_rules: {
+        Row: {
+          attendance_percent: number
+          class_id: string
+          progress_percent: number
+          updated_at: string
+          updated_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          attendance_percent: number
+          class_id: string
+          progress_percent: number
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          attendance_percent?: number
+          class_id?: string
+          progress_percent?: number
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "certificate_rules_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: true
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificate_rules_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      certificates: {
+        Row: {
+          attendance_percent: number
+          class_id: string
+          id: string
+          issued_at: string
+          issued_by: string
+          mandatory_passed: number
+          mandatory_required: number
+          progress_percent: number
+          required_attendance: number
+          required_progress: number
+          revoke_reason: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          student_id: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          attendance_percent: number
+          class_id: string
+          id?: string
+          issued_at?: string
+          issued_by: string
+          mandatory_passed: number
+          mandatory_required: number
+          progress_percent: number
+          required_attendance: number
+          required_progress: number
+          revoke_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          student_id: string
+          title: string
+        }
+        Update: {
+          attendance_percent?: number
+          class_id?: string
+          id?: string
+          issued_at?: string
+          issued_by?: string
+          mandatory_passed?: number
+          mandatory_required?: number
+          progress_percent?: number
+          required_attendance?: number
+          required_progress?: number
+          revoke_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          student_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "certificates_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificates_issued_by_fkey"
+            columns: ["issued_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificates_revoked_by_fkey"
+            columns: ["revoked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificates_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lab_assignments: {
         Row: {
           archived_at: string | null
@@ -1067,6 +1384,60 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      assessments_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      create_assessment: {
+        Args: {
+          p_answer: string
+          p_class: string
+          p_instructions: string
+          p_mandatory: boolean
+          p_max: number
+          p_mode: string
+          p_pass: number
+          p_title: string
+        }
+        Returns: string
+      }
+      publish_assessment: { Args: { p_id: string }; Returns: boolean }
+      submit_assessment: {
+        Args: {
+          p_answer: string
+          p_assessment: string
+          p_evidence: string
+          p_id: string
+        }
+        Returns: string
+      }
+      review_assessment: {
+        Args: { p_feedback: string; p_score: number; p_submission: string }
+        Returns: boolean
+      }
+      set_certificate_rule: {
+        Args: { p_attendance: number; p_class: string; p_progress: number }
+        Returns: boolean
+      }
+      certificate_eligibility: {
+        Args: { p_class: string; p_student: string }
+        Returns: {
+          attendance: number
+          eligible: boolean
+          passed_count: number
+          progress: number
+          required_attendance: number
+          required_count: number
+          required_progress: number
+        }[]
+      }
+      issue_certificate: {
+        Args: { p_class: string; p_student: string }
+        Returns: string
+      }
+      revoke_certificate: {
+        Args: { p_id: string; p_reason: string }
+        Returns: boolean
+      }
+      my_learning_rank: { Args: Record<PropertyKey, never>; Returns: string }
+      verify_certificate: { Args: { p_code: string }; Returns: string }
       save_lab: {
         Args: {
           p_archive: boolean
