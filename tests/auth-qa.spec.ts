@@ -27,7 +27,7 @@ for (const [name,route] of [['student','student'],['admin','admin'],['superadmin
     };
     await expect(profile.getByRole('heading',{name:designation[name],exact:true})).toBeVisible();
     await expect(profile.getByText('Member since (MYT)')).toBeVisible();
-    if(name==='student') await expect(profile.getByText(/not an assessed qualification/)).toBeVisible();
+    if(name==='student') await expect(profile.getByText(/Not an external accreditation/)).toBeVisible();
     const authCookies = (await context.cookies()).filter(c=>c.name.includes('auth-token'));
     expect(authCookies.length).toBeGreaterThan(0);
     expect(authCookies.every(c=>c.httpOnly&&c.sameSite==='Lax')).toBeTruthy();
@@ -587,11 +587,11 @@ test('Batch 12 assessment draft, practical submission and tutor review UI',async
  await expect(page.getByRole('status')).toHaveText('Saved.');
  await page.getByRole('button',{name:'PUBLISH',exact:true}).click();await expect(page.getByRole('status')).toHaveText('Saved.');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
- const student=await browser.newPage();await login(student,'tracklearner');await student.goto('/dashboard/student/assessments?class='+classId);
+ const student=await browser.newPage();await login(student,'tracklearner');await expect(student).toHaveURL('/dashboard/student');await student.goto('/dashboard/student/assessments?class='+classId);
  await student.getByLabel('Practical evidence (synthetic data only)').fill('Fictional evidence report');await student.getByRole('button',{name:'SUBMIT ATTEMPT'}).click();await expect(student.getByRole('status')).toHaveText('Submission recorded.');
- const tutor=await browser.newPage();await login(tutor,'tracktutor');await tutor.goto('/dashboard/tutor/assessments?class='+classId);
+ const tutor=await browser.newPage();await login(tutor,'tracktutor');await expect(tutor).toHaveURL('/dashboard/tutor');await tutor.goto('/dashboard/tutor/assessments?class='+classId);
  await tutor.getByLabel('Tutor score (0–100)').fill('85');await tutor.getByLabel('Feedback').fill('Verified');await tutor.getByRole('button',{name:'RECORD REVIEW'}).click();await expect(tutor.getByRole('status')).toHaveText('Saved.');
  await student.reload();await expect(student.getByText('85% · PASS')).toBeVisible();
- const other=await browser.newPage();await login(other,'tutor2');expect((await other.goto('/dashboard/tutor/assessments?class='+classId))?.status()).toBe(404);
+ const other=await browser.newPage();await login(other,'tutor2');await expect(other).toHaveURL('/dashboard/tutor');expect((await other.goto('/dashboard/tutor/assessments?class='+classId))?.status()).toBe(404);
  await student.close();await tutor.close();await other.close();
 });
