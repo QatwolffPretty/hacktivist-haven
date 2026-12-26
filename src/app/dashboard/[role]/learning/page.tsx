@@ -25,7 +25,7 @@ function ModuleForm({role,c,m}:{role:string;c:string;m?:Tables<'learning_modules
  </form>;
 }
 export default async function Learning({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{class?:string;student?:string;notice?:string;view?:string;page?:string}>}){
- const {role}=await params;if(!learningWorkspaceEnabled()||!['super-admin','admin','tutor','student','guardian'].includes(role))notFound();
+ const {role}=await params;if(!(await learningWorkspaceEnabled())||!['super-admin','admin','tutor','student','guardian'].includes(role))notFound();
  const auth=await readAccount();if(auth.status==='signed-out')redirect('/login');if(auth.status!=='active'||!hasRoute(auth.account.roles,role))notFound();
  const query=await searchParams,db=await createClient(),student=role==='student',superAdmin=role==='super-admin',staff=!student&&role!=='guardian',admin=superAdmin||role==='admin';
  const base='/dashboard/'+role+'/learning',notice=typeof query.notice==='string'&&Object.hasOwn(messages,query.notice)?messages[query.notice]:null;
