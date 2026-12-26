@@ -62,3 +62,9 @@ No direct write grants on new tables. Guardian summary excludes email, private n
 
 ### Batch 11 Cyber Lab (QA gate)
 Admin/Super Admin: manage class labs and review submissions, not own submissions. Tutor: only assigned classes, submissions and review. Student: eligible published class labs, own capped attempts and immutable submitted evidence/results; no cross-user access or self-review. Guardian/public: denied. Runtime audit and gate have no client access; own/assigned runtime metadata read only, no launch capability. Multi-role UI stays route-specific and DB policies evaluate actual assigned roles.
+
+### Batch 12 — assessments / certificates
+- Admin and assigned tutor: create immutable assessment drafts, publish, review other learners' manual/hybrid attempts. No learner self-review.
+- Approved eligible student: submit own attempts, view own scores and feedback; no direct scores, answer keys, certificate issuance, or rank mutation.
+- Super Admin only: configure certificate rule, explicitly issue to another eligible learner, revoke with reason; correction is revoke and reissue, preserving historical records.
+- Linked verified guardian: certificate records only, no attempt evidence or grade mutation. Anonymous certificate verification deferred until release.

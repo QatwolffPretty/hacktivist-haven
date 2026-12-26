@@ -20,13 +20,13 @@ The numbering is a delivery breakdown of the original blueprint phases 0–13, n
 | 9C-C | Reconcile already-received Breaking Barriers monthly fees, audit and schedule access | Local QA candidate; live switch locked, no real records, production acceptance pending |
 | 10 | Syllabus, resource permissions, instructor operations, attendance/progress, guardian linkage and children's privacy | QA implementation: class syllabus, private PDF, completion, paid roster and verified guardian summary; full child admission, scanning and release acceptance pending |
 | 11 | Cyber Lab application-management layer; isolated runtime provider boundary | QA implementation: guided/challenge assignments, attempts, evidence, tutor review, private runtime metadata; interactive execution unavailable, release acceptance pending |
-| 12 | Practical assessments, learning rank transitions, explicit certificate eligibility/issuance/verification | Pending |
+| 12 | Practical assessments, learning rank transitions, explicit certificate eligibility/issuance/verification | QA implementation; anonymous verification, grade correction, certificate PDF and hosted acceptance pending |
 | 13 | Events, team registration, CTF flags/hints/scoring/scoreboards | Pending |
 | 14 | Notifications/delivery/reminders, reporting, comparison filters and safe CSV exports | Pending |
 | 15 | Staging acceptance, full RLS/API/security/backup-restore checks, monitoring, docs/policies, deployment and rollback | Pending; explicit production approval required |
 
 ## Profile card and rank
 - Role designation is the authenticated active workspace (Super Admin/Admin/Tutor/Guardian). Multi-role accounts show other assigned roles without merging privileges.
-- A Student displays Foundation, defined solely as the entry tier, not a passed or graded qualification. No reward points, competitive leaderboard or public learner profile.
-- Proposed progression: Foundation → Practitioner → Advanced → Specialist. Only formal verified assessment and programme requirements may justify future transitions. Criteria, audit, storage and administrative correction will be implemented and tested in Batch 12; until then no promotion is available.
+- A Student displays a derived internal learning rank, starting at Foundation. No reward points, competitive leaderboard or public learner profile.
+- Foundation → Practitioner → Advanced → Specialist based on 0, 1, 2, or 3+ valid class certificates. Revocation recalculates rank. These are internal tiers, not external qualification claims.
 - Name, verified email, active status, assigned roles and join date derive from authenticated stored data. Approved HH emblem is a fallback, not a fabricated user avatar. Email is private; no externally shared identity cards.

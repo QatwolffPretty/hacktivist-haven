@@ -14,3 +14,6 @@
 
 ### Cyber Lab boundary (Batch 11)
 No runtime is available; arbitrary commands, URLs and flags are not executed. Learner input stored as bounded text rendered escaped by React. Private gate, class entitlement, individual ownership predicates on attempts/results/runtime, security-invoker wrappers, explicit grants, row locking and attempt constraints. Staff cannot self-review; no raw DML or anonymous access. Initial migration safety review requested explicit result/runtime ownership; corrected and verified with populated synthetic rows and unrelated tutor/student/guardian. Runtime isolation, callback auth, resource quotas, network containment, global throttling, actual hosted Auth/Data API acceptance remain mandatory before production; see CYBER_LAB_RUNTIME_BOUNDARY.md.
+
+### Batch 12
+Private keys and gate deny all client table access. New public tables read through RLS, writes only via checked private functions and invoker RPCs. Answer comparison is deterministic and attempt-capped; no arbitrary code execution. Certificates preserve snapshots and explicit revocation. Signed-in verification only returns a status for unguessable UUID, no PII; anonymous public verification and throttling not enabled. Existing advisor WARNs for `rls_auto_enable` and leaked-password protection remain release blockers to review.
