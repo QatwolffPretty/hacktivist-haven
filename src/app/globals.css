@@ -415,3 +415,13 @@
 .hh-payments input[type=file]{font-size:12px}
 .hh-payments .portal-section{margin-top:24px}
 @media(max-width:700px){.hh-payments .portal-panels{grid-template-columns:minmax(0,1fr)}.hh-payments .portal-label{display:none}.hh-payments .portal-main{width:100%;padding-inline:16px}}
+
+/* Batch 10: learning content and existing HH portal layout */
+.hh-learning .portal-card{overflow-wrap:anywhere}
+.hh-learning .learning-form .hh-check{display:flex;align-items:flex-start;gap:10px;line-height:1.6}
+.hh-learning .hh-check input{width:auto;flex:none;margin-top:4px}
+.hh-learning .hh-learning-item{border-top:1px solid var(--line);padding:14px 0}
+.hh-learning .hh-learning-item summary{cursor:pointer;font-family:var(--mono);font-size:.85rem;padding:8px 0}
+.hh-learning .hh-prewrap{white-space:pre-wrap;margin-bottom:16px}
+.hh-learning h3{margin:16px 0 8px}
+.hh-learning input[type=file]{max-width:100%;overflow:hidden}
