@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Metadata } from 'next';
+import { createClient } from '@/lib/supabase/server';
 import { Brand } from '@/components/brand';
 import { readAccount } from '@/lib/auth/account';
 import {
@@ -71,7 +72,8 @@ export default async function DashboardRole({
   // Role is read from protected user_roles and checked above, never user metadata.
   // Foundation is the entry designation, not assessed attainment.
   const isLearner = role === 'STUDENT';
-  const rank = isLearner ? 'Foundation' : roleLabels[role];
+  const rankResult = isLearner && learningWorkspaceEnabled() ? await (await createClient()).rpc('my_learning_rank') : null;
+  const rank = isLearner ? (rankResult?.error ? 'Unavailable' : rankResult?.data ?? 'Foundation') : roleLabels[role];
   const displayName = account.profile.display_name?.trim() || 'Your profile';
   const date = new Date(account.profile.created_at);
   const joined = Number.isFinite(date.getTime())
@@ -166,6 +168,7 @@ export default async function DashboardRole({
             {onboardingEnabled() && admissionsRoute(route) && <Link href={'/dashboard/' + route + '/admissions'}>Learning admissions<span>›</span></Link>}
             {learningWorkspaceEnabled() && <Link href={'/dashboard/'+route+'/learning'}>{route==='guardian'?'Linked learners':'Syllabus & resources'}<span>›</span></Link>}
             {learningWorkspaceEnabled() && route!=='guardian' && <Link href={'/dashboard/'+route+'/labs'}>Cyber Lab<span>›</span></Link>}
+            {learningWorkspaceEnabled() && <Link href={'/dashboard/'+route+'/assessments'}>Assessments & certificates<span>›</span></Link>}
             {trackingEnabled() && trackingRoute(route) && <Link href={'/dashboard/' + route + '/tracking'}>Attendance &amp; progress<span>›</span></Link>}
             {billingEnabled() && billingRoute(route) && <Link href={'/dashboard/'+route+'/payments'}>Payments &amp; invoices<span>›</span></Link>}
             {manualPaymentSurfaceEnabled() && billingRoute(route) && <Link href={'/dashboard/'+route+'/reconciliation'}>Recorded payments<span>›</span></Link>}
@@ -230,7 +233,7 @@ export default async function DashboardRole({
                   <h3>{rank}</h3>
                   <p className="hh-profile-rank-note">
                     {isLearner
-                      ? 'Entry tier · not an assessed qualification. Rank progression is not yet available.'
+                      ? 'Learning tier based on valid class certificates. Not an external accreditation.'
                       : 'Based on your verified workspace permissions.'}
                   </p>
                 </div>
