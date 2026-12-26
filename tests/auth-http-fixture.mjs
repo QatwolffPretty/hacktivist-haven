@@ -24,6 +24,7 @@ const learningClasses = [], learningSessions = [], invitations = [], admissions 
 const placements=[];
 const batch10Modules=[],batch10Completions=[],batch10Notes=[],batch10Links=[],batch10Resources=[],batch10Objects=new Set();
 const labFixtures=[],labAttemptFixtures=[],labResultFixtures=[];
+const assessmentFixtures=[],assessmentAttempts=[],assessmentResults=[];
 let financeFixture=false;
 const attendanceRows=[], attendanceAudits=[], progressRows=[];
 function admin(s){return s?.u.confirmed && s.u.status==='ACTIVE' && s.u.assigned.some(r=>r==='ADMIN'||r==='SUPER_ADMIN');}
@@ -168,6 +169,26 @@ const server=http.createServer(async(req,res)=>{
       const s=session(req),id=path.split('/').at(-1)?.replace(/\.pdf$/,'');const r=batch10Resources.find(x=>x.id===id);
       if(!s||!r||r.created_by!==s.u.id||r.status!=='PENDING')return fail(res,403);
       for await(const chunk of req){void chunk;}batch10Objects.add(id);return json(res,200,{Key:'hh-learning-pdfs/'+id+'.pdf',Id:id});
+    }
+    // Synthetic UI fixture only; actual SQL authorization/scoring tested with PGlite.
+    if(['/rest/v1/assessments','/rest/v1/assessment_submissions','/rest/v1/assessment_results','/rest/v1/certificate_rules','/rest/v1/certificates','/rest/v1/rpc/assessments_open','/rest/v1/rpc/my_learning_rank','/rest/v1/rpc/create_assessment','/rest/v1/rpc/publish_assessment','/rest/v1/rpc/submit_assessment','/rest/v1/rpc/review_assessment','/rest/v1/rpc/certificate_eligibility'].includes(path)){
+      const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);
+      const manages=c=>admin(s)||learningClasses.some(x=>x.id===c&&x.instructor_id===s.u.id&&s.u.assigned.includes('INSTRUCTOR'));
+      const own=c=>enrolments.some(e=>e.class_id===c&&e.student_id===s.u.id)&&s.u.assigned.includes('STUDENT');
+      const canSee=a=>manages(a.class_id)||a.student_id===s.u.id;
+      if(req.method==='GET'){
+        const rows=path.endsWith('/assessments')?assessmentFixtures.filter(a=>manages(a.class_id)||(own(a.class_id)&&a.published)):path.endsWith('/assessment_submissions')?assessmentAttempts.filter(canSee):path.endsWith('/assessment_results')?assessmentResults.filter(r=>assessmentAttempts.some(a=>a.id===r.submission_id&&canSee(a))):[];
+        return json(res,200,rows.filter(r=>['class_id','student_id','published'].every(k=>!url.searchParams.get(k)?.startsWith('eq.')||url.searchParams.get(k)==='eq.'+r[k])));
+      }
+      const d=await body(req);
+      if(path.endsWith('/assessments_open'))return json(res,200,true);
+      if(path.endsWith('/my_learning_rank'))return json(res,200,'Foundation');
+      if(path.endsWith('/certificate_eligibility'))return json(res,200,[]);
+      if(path.endsWith('/create_assessment')){if(!manages(d.p_class))return fail(res,403);const a={id:randomUUID(),class_id:d.p_class,title:d.p_title,instructions:d.p_instructions,mode:d.p_mode,pass_score:d.p_pass,max_attempts:d.p_max,mandatory:d.p_mandatory,published:false,created_by:s.u.id,created_at:new Date().toISOString()};assessmentFixtures.push(a);return json(res,200,a.id);}
+      if(path.endsWith('/publish_assessment')){const a=assessmentFixtures.find(x=>x.id===d.p_id);if(!a||!manages(a.class_id))return fail(res,403);a.published=true;return json(res,200,true);}
+      if(path.endsWith('/submit_assessment')){const a=assessmentFixtures.find(x=>x.id===d.p_assessment);if(!a||!a.published||!own(a.class_id))return fail(res,403);assessmentAttempts.push({id:d.p_id,assessment_id:a.id,class_id:a.class_id,student_id:s.u.id,attempt_no:1,answer:d.p_answer,evidence:d.p_evidence,submitted_at:new Date().toISOString()});return json(res,200,d.p_id);}
+      if(path.endsWith('/review_assessment')){const a=assessmentAttempts.find(x=>x.id===d.p_submission);if(!a||!manages(a.class_id)||a.student_id===s.u.id)return fail(res,403);assessmentResults.push({submission_id:a.id,score:d.p_score,passed:d.p_score>=70,feedback:d.p_feedback,reviewed_by:s.u.id,reviewed_at:new Date().toISOString()});return json(res,200,true);}
+      return fail(res,404);
     }
     if(['/rest/v1/lab_assignments','/rest/v1/lab_attempts','/rest/v1/lab_results','/rest/v1/rpc/lab_workspace_open','/rest/v1/rpc/save_lab','/rest/v1/rpc/start_lab','/rest/v1/rpc/submit_lab','/rest/v1/rpc/review_lab'].includes(path)){
       const s=session(req);if(!s||!s.u.confirmed||s.u.status!=='ACTIVE')return fail(res,403);

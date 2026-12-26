@@ -229,6 +229,62 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('authenticated',student,async()=>{assert.equal((await d.query('select * from public.lab_assignments')).rows.length,0);assert.equal((await d.query('select * from public.lab_attempts')).rows.length,2);});
  await d.exec('update hh_private.lab_gate set enabled=false');
  await as('authenticated',student,async()=>assert.equal((await d.query('select * from public.lab_attempts')).rows.length,0));
+ // Batch 12: private answer keys, actual scoring, mandatory eligibility, explicit issue and revocation.
+ const request=(i)=>'40000000-0000-4000-8000-00000000000'+i;
+ const assessmentArgs=[adult,'Objective test','Synthetic question','AUTOMATIC',80,2,true,'correct'];
+ await as('authenticated',tutor,()=>assert.rejects(call('create_assessment',assessmentArgs)));
+ await d.exec('update hh_private.assessment_gate set enabled=true');
+ let auto,manual,hybrid,cert;
+ await as('authenticated',tutor,async()=>{
+  auto=await call('create_assessment',assessmentArgs);
+  manual=await call('create_assessment',[adult,'Practical','Synthetic exercise','MANUAL',70,2,true,'']);
+  hybrid=await call('create_assessment',[adult,'Hybrid','Synthetic question and evidence','HYBRID',75,2,true,'correct']);
+  await assert.rejects(call('set_certificate_rule',[adult,80,90]));
+  for(const a of [auto,manual,hybrid])await call('publish_assessment',[a]);
+ });
+ await as('authenticated',root,()=>call('set_certificate_rule',[adult,80,90]));
+ await as('authenticated',student,async()=>{
+  await assert.rejects(d.query('select * from hh_private.assessment_keys'));
+  await assert.rejects(d.query("insert into public.assessment_results(submission_id,score,passed,feedback) values($1,100,true,'fake')",[request(1)]));
+  assert.equal(await call('submit_assessment',[request(1),auto,'wrong','']),request(1));
+  assert.equal(await call('submit_assessment',[request(1),auto,'wrong','']),request(1));
+  assert.equal((await d.query('select score from public.assessment_results')).rows[0].score,0);
+  await call('submit_assessment',[request(2),auto,'CORRECT','']);
+  await assert.rejects(call('submit_assessment',[request(3),auto,'correct','']));
+  await call('submit_assessment',[request(3),manual,'','evidence']);
+  await call('submit_assessment',[request(4),hybrid,'correct','evidence']);
+  await assert.rejects(call('review_assessment',[request(3),100,'self']));
+  assert.equal(await call('my_learning_rank'),'Foundation');
+ });
+ for(const actor of [other,guardian,otherTutor])await as('authenticated',actor,async()=>{
+  assert.equal((await d.query('select * from public.assessment_submissions')).rows.length,0);
+  assert.equal((await d.query('select * from public.assessment_results')).rows.length,0);
+  await assert.rejects(call('review_assessment',[request(3),100,'denied']));
+ });
+ await as('authenticated',tutor,async()=>{
+  assert.equal(await call('review_assessment',[request(3),80,'verified']),true);
+  assert.equal(await call('review_assessment',[request(4),60,'verified']),true);
+  assert.equal((await d.query('select score from public.assessment_results where submission_id=$1',[request(4)])).rows[0].score,80);
+  await assert.rejects(call('issue_certificate',[adult,student]));
+ });
+ await as('authenticated',root,()=>assert.rejects(call('issue_certificate',[adult,student])));
+ await d.query("update public.enrolments set created_at=now()-interval '3 hours' where class_id=$1 and student_id=$2",[adult,student]);
+ const finished=(await d.query("insert into public.sessions(class_id,title,starts_at,ends_at,created_by) values($1,'Fixture',now()-interval '2 hours',now()-interval '1 hour',$2) returning id",[adult,root])).rows[0].id;
+ await as('authenticated',tutor,async()=>{await call('record_attendance',[finished,student,'PRESENT',0,'']);await call('record_learning_progress',[adult,student,95,'fixture',0]);});
+ await as('authenticated',root,async()=>{
+  const e=(await d.query('select * from public.certificate_eligibility($1,$2)',[adult,student])).rows[0];assert.equal(e.eligible,true);
+  cert=await call('issue_certificate',[adult,student]); assert.equal(await call('issue_certificate',[adult,student]),cert);
+ });
+ await as('authenticated',root,()=>call('link_guardian',[guardian,student,true]));
+ await as('authenticated',guardian,async()=>{assert.equal((await d.query('select * from public.certificates')).rows.length,1);assert.equal((await d.query('select * from public.assessment_submissions')).rows.length,0);await assert.rejects(call('issue_certificate',[adult,student]));});
+ for(const actor of [other,otherTutor])await as('authenticated',actor,async()=>assert.equal((await d.query('select * from public.certificates')).rows.length,0));
+ await as('authenticated',student,async()=>{await assert.rejects(d.query('delete from public.certificates'));await assert.rejects(d.query("update public.assessment_results set score=100"));assert.equal(await call('my_learning_rank'),'Practitioner');assert.equal((await d.query('select * from public.certificates')).rows.length,1);await assert.rejects(call('revoke_certificate',[cert,'denied']));});
+ await as('anon','',async()=>{await assert.rejects(call('verify_certificate',[cert]));await assert.rejects(d.query('select * from public.certificates'));});
+ await d.exec('update hh_private.assessment_gate set verification_enabled=true');
+ await as('authenticated',student,async()=>assert.equal(await call('verify_certificate',[cert]),'VALID'));
+ await as('authenticated',root,()=>call('revoke_certificate',[cert,'Fixture correction']));
+ await as('authenticated',student,async()=>assert.equal(await call('my_learning_rank'),'Foundation'));
+ await as('authenticated',student,async()=>assert.equal(await call('verify_certificate',[cert]),'REVOKED'));
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
  }finally{await d.close();}

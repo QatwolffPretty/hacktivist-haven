@@ -576,3 +576,22 @@ test('Batch 11 Cyber Lab creation, learner evidence and tutor review',async({pag
  const guardian=await browser.newPage();await login(guardian,'guardian');await expect(guardian).toHaveURL('/dashboard/guardian');expect((await guardian.goto('/dashboard/guardian/labs'))?.status()).toBe(404);
  await student.close();await tutor.close();await other.close();await guardian.close();
 });
+
+test('Batch 12 assessment draft, practical submission and tutor review UI',async({page,request,browser})=>{
+ test.setTimeout(90000);
+ const {classId}=await (await request.post('http://127.0.0.1:54329/qa/seed-tracking')).json();
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'superadmin');await expect(page).toHaveURL('/dashboard/super-admin');
+ await page.goto('/dashboard/super-admin/assessments?class='+classId);
+ await page.getByLabel('Title',{exact:true}).fill('Synthetic assessment');await page.getByLabel('Instructions').fill('Review fictional evidence');await page.getByRole('button',{name:'CREATE DRAFT'}).click();
+ await expect(page.getByRole('status')).toHaveText('Saved.');
+ await page.getByRole('button',{name:'PUBLISH',exact:true}).click();await expect(page.getByRole('status')).toHaveText('Saved.');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ const student=await browser.newPage();await login(student,'tracklearner');await student.goto('/dashboard/student/assessments?class='+classId);
+ await student.getByLabel('Practical evidence (synthetic data only)').fill('Fictional evidence report');await student.getByRole('button',{name:'SUBMIT ATTEMPT'}).click();await expect(student.getByRole('status')).toHaveText('Submission recorded.');
+ const tutor=await browser.newPage();await login(tutor,'tracktutor');await tutor.goto('/dashboard/tutor/assessments?class='+classId);
+ await tutor.getByLabel('Tutor score (0–100)').fill('85');await tutor.getByLabel('Feedback').fill('Verified');await tutor.getByRole('button',{name:'RECORD REVIEW'}).click();await expect(tutor.getByRole('status')).toHaveText('Saved.');
+ await student.reload();await expect(student.getByText('85% · PASS')).toBeVisible();
+ const other=await browser.newPage();await login(other,'tutor2');expect((await other.goto('/dashboard/tutor/assessments?class='+classId))?.status()).toBe(404);
+ await student.close();await tutor.close();await other.close();
+});
