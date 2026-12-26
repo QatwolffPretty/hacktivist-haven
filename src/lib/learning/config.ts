@@ -1,19 +1,16 @@
 import 'server-only';
+import { classManagementAllowed, databaseEnvironmentAllowed, qaWorkspaceAllowed } from '@/lib/release/policy';
 export function learningEnabled() {
-  return process.env.HH_ENABLE_LEARNING === 'true';
+  return databaseEnvironmentAllowed(process.env) && process.env.HH_ENABLE_LEARNING === 'true';
 }
-
 export function programmeDraftsEnabled() {
-  return process.env.HH_ENABLE_PROGRAMME_DRAFTS === 'true';
+  return databaseEnvironmentAllowed(process.env) && process.env.HH_ENABLE_PROGRAMME_DRAFTS === 'true';
 }
-
-/** Management changes are available only in isolated QA, never production. */
+// Core class/session management has its own approved-production gate.
 export function classManagementEnabled() {
-  return learningEnabled() && (process.env.VERCEL_ENV === 'preview' ||
-    (!process.env.VERCEL_ENV && process.env.HH_AUTH_LOCAL_QA === 'true'));
+  return classManagementAllowed(process.env);
 }
-
-// The whole Batch 10 workspace remains isolated to QA pending release acceptance.
+// Resources, assessments, events, labs and reporting still require QA acceptance.
 export function learningWorkspaceEnabled() {
-  return classManagementEnabled();
+  return learningEnabled() && qaWorkspaceAllowed(process.env);
 }
