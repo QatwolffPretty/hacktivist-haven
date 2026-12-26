@@ -1,8 +1,10 @@
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-function deploymentEnvironment(env: Env): string {
-  return env.VERCEL_ENV ?? env.HH_DEPLOYMENT_ENV ?? 'development';
+export function deploymentEnvironment(env: Env): string {
+  if (env.VERCEL_ENV && env.HH_DEPLOYMENT_ENV && env.VERCEL_ENV !== env.HH_DEPLOYMENT_ENV) return 'invalid';
+  const value = env.VERCEL_ENV ?? env.HH_DEPLOYMENT_ENV ?? 'development';
+  return ['production','preview','development'].includes(value) ? value : 'invalid';
 }
 
 function origin(raw: string | undefined): string | null {
@@ -36,6 +38,7 @@ export function productionCoreAllowed(env: Env): boolean {
 }
 
 export function databaseEnvironmentAllowed(env: Env): boolean {
+  if (deploymentEnvironment(env) === 'invalid') return false;
   if (deploymentEnvironment(env) === 'production') {
     return productionCoreAllowed(env);
   }
@@ -70,5 +73,24 @@ export function classManagementAllowed(env: Env): boolean {
   return env.HH_ENABLE_LEARNING === 'true' && (
     qaWorkspaceAllowed(env) ||
     productionCoreAllowed(env)
+  );
+}
+
+// Advanced production functionality is a separate acceptance decision.
+export function productionWorkspaceAllowed(env: Env): boolean {
+  return productionCoreAllowed(env) && env.HH_ENABLE_PRODUCTION_WORKSPACE === 'true';
+}
+
+export function learningWorkspaceAllowed(env: Env): boolean {
+  return env.HH_ENABLE_LEARNING === 'true' && (
+    qaWorkspaceAllowed(env) || productionWorkspaceAllowed(env)
+  );
+}
+
+export function manualPaymentAllowed(env: Env): boolean {
+  return env.HH_ENABLE_MANUAL_RECONCILIATION === 'true' && (
+    productionCoreAllowed(env) ||
+    (deploymentEnvironment(env) === 'development' &&
+     env.HH_AUTH_LOCAL_QA === 'true' && qaWorkspaceAllowed(env))
   );
 }
