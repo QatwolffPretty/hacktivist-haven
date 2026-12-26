@@ -16,6 +16,7 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  grant usage on schema storage to anon,authenticated;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
  const dir=new URL('../supabase/migrations/',import.meta.url);
  for(const f of (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort())await d.exec(await readFile(new URL(f,dir),'utf8'));
+ await d.exec("update hh_private.release_mode set mode='QA'");
  const [root,admin,student,other,tutor,guardian,otherTutor]=Array.from({length:7},(_,i)=>'20000000-0000-4000-8000-00000000000'+(i+1));
  for(const [id,role] of [[root,'SUPER_ADMIN'],[admin,'ADMIN'],[student,'STUDENT'],[other,'STUDENT'],[tutor,'INSTRUCTOR'],[guardian,'GUARDIAN'],[otherTutor,'INSTRUCTOR']]){
   await d.query('insert into auth.users(id,email_confirmed_at,email) values($1,now(),$2)',[id,id+'@example.test']);
@@ -368,5 +369,32 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('authenticated',other,async()=>{assert.equal(await call('mark_notice',[noticeId]),false);assert.equal((await d.query('select * from public.notifications where id=$1',[noticeId])).rows.length,0);});
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
+
+ // Production mode migration safety: verified manual payments may coexist with
+ // separately enabled workspaces, but QA data and RPCs must be inaccessible.
+ await d.exec("update hh_private.release_mode set mode='PRODUCTION'; update hh_private.manual_reconciliation_control set enabled=true; update hh_private.lab_gate set enabled=true; update hh_private.assessment_gate set enabled=true; update hh_private.event_gate set enabled=true");
+ await as('authenticated',root,async()=>{
+  assert.equal(await call('production_workspace_open'),true);
+  assert.equal(await call('manual_reconciliation_open'),true);
+  assert.equal(await call('lab_workspace_open'),true);
+  assert.equal(await call('assessments_open'),true);
+  assert.equal(await call('events_open'),true);
+  assert.equal((await d.query('select * from public.invoices')).rows.length,0);
+  await assert.rejects(call('qa_prepare_qr',['FORBIDDEN','image/png']));
+  await assert.rejects(call('qa_issue_invoice',[student,month]));
+  await assert.rejects(call('qa_activate_qr',[qr]));
+  await assert.rejects(d.query("update hh_private.release_mode set mode='QA'"));
+ });
+ await as('authenticated',student,async()=>{
+  assert.equal((await d.query('select * from public.qa_membership_status')).rows.length,0);
+  await assert.rejects(call('qa_reserve_receipt',[invoice,'image/png']));
+ });
+ await as('anon','',()=>assert.rejects(call('production_workspace_open')));
+ await d.exec("update hh_private.release_mode set mode='LOCKED'");
+ await as('authenticated',root,async()=>{
+  assert.equal(await call('production_workspace_open'),false);
+  assert.equal(await call('manual_reconciliation_open'),false);
+  assert.equal(await call('lab_workspace_open'),false);
+ });
  }finally{await d.close();}
 });

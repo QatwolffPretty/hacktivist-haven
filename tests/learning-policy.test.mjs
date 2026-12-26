@@ -42,3 +42,17 @@ test('preview and local QA reject designated production database', () => {
     assert.equal(productionCoreAllowed(isolated),false);
   }
 });
+
+import { learningWorkspaceAllowed, manualPaymentAllowed } from '../src/lib/release/policy.ts';
+test('Hostinger production workspace needs explicit independent flag, exact database, never QA',()=>{
+ const env={HH_DEPLOYMENT_ENV:'production',HH_ENABLE_PRODUCTION_CORE:'true',HH_ENABLE_LEARNING:'true',NEXT_PUBLIC_SUPABASE_URL:'https://live.example.test',HH_PRODUCTION_SUPABASE_URL:'https://live.example.test'};
+ assert.equal(productionCoreAllowed(env),true);
+ assert.equal(databaseEnvironmentAllowed({...env,VERCEL_ENV:'preview'}),false);
+ assert.equal(databaseEnvironmentAllowed({...env,HH_DEPLOYMENT_ENV:'typo'}),false);
+ assert.equal(learningWorkspaceAllowed(env),false);
+ assert.equal(learningWorkspaceAllowed({...env,HH_ENABLE_PRODUCTION_WORKSPACE:'true'}),true);
+ assert.equal(learningWorkspaceAllowed({...env,HH_ENABLE_PRODUCTION_WORKSPACE:'true',HH_AUTH_LOCAL_QA:'true'}),false);
+ assert.equal(qaWorkspaceAllowed({...env,HH_AUTH_LOCAL_QA:'true'}),false);
+ assert.equal(manualPaymentAllowed({...env,HH_ENABLE_MANUAL_RECONCILIATION:'true'}),true);
+ assert.equal(manualPaymentAllowed({HH_DEPLOYMENT_ENV:'preview',HH_ENABLE_MANUAL_RECONCILIATION:'true',HH_AUTH_LOCAL_QA:'true'}),false);
+});
