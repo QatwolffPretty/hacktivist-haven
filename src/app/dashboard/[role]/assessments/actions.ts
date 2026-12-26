@@ -10,7 +10,7 @@ function value(f:FormData,k:string,max:number){const v=f.get(k);return typeof v=
 function integer(f:FormData,k:string,min:number,max:number){const v=value(f,k,3);return v!==null&&/^\d+$/.test(v)&&+v>=min&&+v<=max?+v:null;}
 async function context(f:FormData,roles:string[]){
  const role=f.get('role'),c=parseUuid(f.get('class'));
- if(!learningWorkspaceEnabled()||typeof role!=='string'||!roles.includes(role)||!c)notFound();
+ if(!(await learningWorkspaceEnabled())||typeof role!=='string'||!roles.includes(role)||!c)notFound();
  const auth=await readAccount();if(auth.status!=='active'||!hasRoute(auth.account.roles,role))notFound();
  const db=await createClient();return {db,c,path:'/dashboard/'+role+'/assessments?class='+c+'&notice='};
 }
