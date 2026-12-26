@@ -69,3 +69,18 @@ test('fresh identity and catalogue migration: trigger, RLS, grants, price visibi
   });
  } finally { await db.close(); }
 });
+
+test('release hardening revokes client execution and tolerates absent platform function', async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec('create role anon nologin; create role authenticated nologin;');
+    const sql = await readFile(new URL('../supabase/migrations/20261226065214_release_security_hardening.sql', import.meta.url), 'utf8');
+    await db.exec(sql);
+    await db.exec("create function public.rls_auto_enable() returns integer language sql security definer as 'select 1'; grant execute on function public.rls_auto_enable() to anon, authenticated;");
+    await db.exec(sql);
+    await db.exec(sql);
+    const {rows} = await db.query("select has_function_privilege('anon','public.rls_auto_enable()','EXECUTE') as anon, has_function_privilege('authenticated','public.rls_auto_enable()','EXECUTE') as authenticated, has_function_privilege(current_user,'public.rls_auto_enable()','EXECUTE') as owner");
+    assert.deepEqual(rows, [{anon:false,authenticated:false,owner:true}]);
+  } finally { await db.close(); }
+});
