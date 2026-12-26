@@ -505,3 +505,18 @@ test('Batch 9C-B verified membership history displays paid term and class link',
   await expect(multi.getByText('No invoices yet.')).toBeVisible();
   await multi.goto('/dashboard/admin/payments');await expect(multi.getByText('QA MEMBERSHIP / ACTIVE')).toBeVisible();await multi.close();
 });
+
+test('Batch 9C-C reconciliation preview is locked and tutor denied',async({page,browser})=>{
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'superadmin');await expect(page).toHaveURL('/dashboard/super-admin');
+ await page.getByRole('link',{name:'Recorded payments'}).click();
+ await expect(page.getByRole('heading',{name:'Reconciliation locked.'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'RECORD VERIFIED PAYMENT'})).toBeDisabled();
+ await expect(page.getByLabel('Bank transaction reference')).toBeDisabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ const student=await browser.newPage();await login(student,'student');await expect(student).toHaveURL('/dashboard/student');
+ await student.goto('/dashboard/student/reconciliation');await expect(student.getByRole('heading',{name:'Your recorded payments.'})).toBeVisible();
+ await expect(student.getByRole('button',{name:'RECORD VERIFIED PAYMENT'})).toHaveCount(0);await student.close();
+ const tutor=await browser.newPage();await login(tutor,'tutor');await expect(tutor).toHaveURL('/dashboard/tutor');
+ expect((await tutor.goto('/dashboard/tutor/reconciliation'))?.status()).toBe(404);await tutor.close();
+});

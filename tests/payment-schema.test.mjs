@@ -116,6 +116,22 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('authenticated',student,()=>assert.rejects(reserve()));
  const receipt2=await as('authenticated',other,async()=>{const x=await reserve(otherInvoice);const r=await row('payment_receipts',x);await upload('hh-qa-payment-receipts',r.object_path,'image/png');await call('qa_submit_receipt',[x]);return x;});
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'test-123','duplicate']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');});
+
+ // Batch 9C-C: real ledger is locked by default; only disposable test DB unlocks it.
+ const today=(await d.query("select (now() at time zone 'Asia/Kuala_Lumpur')::date::text d")).rows[0].d;
+ const args=[student,month,1500,today,'FIXTURE-PAID-001'];
+ await as('authenticated',root,async()=>{assert.equal(await call('manual_reconciliation_open'),false);await assert.rejects(call('record_manual_payment',args));await assert.rejects(d.query('update hh_private.manual_reconciliation_control set enabled=true'));});
+ await d.exec('update hh_private.manual_reconciliation_control set enabled=true');
+ for(const actor of [student,other,admin,tutor,guardian])await as('authenticated',actor,()=>assert.rejects(call('record_manual_payment',args)));
+ await as('anon','',()=>assert.rejects(call('record_manual_payment',args)));
+ let record;
+ await as('authenticated',root,async()=>{record=await call('record_manual_payment',args);assert.equal(await call('record_manual_payment',args),record);await assert.rejects(call('record_manual_payment',[other,month,1500,today,'FIXTURE-PAID-001']));await assert.rejects(call('record_manual_payment',[student,month,1500,today,'FIXTURE-PAID-002']));await assert.rejects(d.query('update public.manual_payment_records set amount_sen=1'));});
+ await as('authenticated',student,async()=>{const rows=(await d.query('select * from public.manual_payment_history(false,0)')).rows;assert.equal(rows.length,1);assert.equal(rows[0].id,record);assert.equal(rows[0].state,'ACTIVE');assert.equal(rows[0].bank_reference,null);assert.equal((await d.query('select * from public.manual_payment_records')).rows.length,0);assert.deepEqual((await d.query('select id from public.classes')).rows.map(x=>x.id),[cohort2]);await assert.rejects(call('void_manual_payment',[record,'test']));});
+ for(const actor of [other,tutor,guardian])await as('authenticated',actor,async()=>assert.equal((await d.query('select * from public.manual_payment_history(false,0)')).rows.length,0));
+ await as('authenticated',admin,async()=>{assert.equal((await d.query('select * from public.manual_payment_history(false,0)')).rows[0].bank_reference,'FIXTURE-PAID-001');await assert.rejects(call('void_manual_payment',[record,'test']));});
+ await as('authenticated',root,async()=>{await call('record_manual_payment',[student,future,1500,today,'FIXTURE-RENEW-001']);assert.equal(await call('void_manual_payment',[record,'Incorrect fixture record']),true);assert.equal(await call('void_manual_payment',[record,'Incorrect fixture record']),true);await assert.rejects(call('record_manual_payment',args));});
+ await as('authenticated',student,async()=>{const states=(await d.query('select state from public.manual_payment_history(true,0)')).rows.map(x=>x.state).sort();assert.deepEqual(states,['SCHEDULED','VOIDED']);assert.equal((await d.query('select * from public.classes')).rows.length,0);});
+ await d.exec('update hh_private.manual_reconciliation_control set enabled=false');
  await d.query("update public.profiles set account_status='SUSPENDED' where id=$1",[other]);
  await as('authenticated',admin,async()=>{await assert.rejects(call('qa_review_receipt',[receipt2,true,2000,'TEST-SUSPENDED','ineligible']));assert.equal((await row('invoices',otherInvoice)).status,'PENDING_VERIFICATION');assert.equal((await row('payment_receipts',receipt2)).status,'SUBMITTED');});
  }finally{await d.close();}
