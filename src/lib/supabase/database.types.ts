@@ -12,6 +12,13 @@ export type Database = {
   }
   public: {
     Tables: {
+      stripe_orders: {
+        Row: {id:string;student_id:string;plan_id:string;billing_month:string;amount_sen:number;state:string;price_id:string;session_id:string|null;payment_intent_id:string|null;created_at:string;paid_at:string|null}
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+
       notifications: {
         Row: {
           created_at: string
@@ -1683,6 +1690,9 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      stripe_checkout_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      stripe_checkout_quote: { Args: Record<PropertyKey, never>; Returns: number | null }
+
       production_workspace_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       inbox_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       mark_notice: { Args: { p_id: string }; Returns: boolean }
