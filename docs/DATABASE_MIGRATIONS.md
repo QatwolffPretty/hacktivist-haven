@@ -43,3 +43,5 @@ Adds the private default-off reconciliation control, immutable monthly payment s
 
 ## Batch 13 — events and CTF
 `20261226035632_events_ctf.sql`: events, entry groups, registrations, challenges, audit, private flag digests/attempts/hints/solves and QA-only control. Applied to HH-dev; verified RLS/grants before enabling gate; no hosted fixtures. No production changes.
+
+- Batch 14: `20261226063334_notifications_reporting.sql`, hosted HH-dev version `20261226063732`. Private default-off gate, two RLS tables, explicit grants, private trigger enqueue/authorized RPCs. Reporting aggregate RPC only. Gate enabled on verified HH-dev; no production or fixtures.

@@ -71,3 +71,5 @@ Admin/Super Admin: manage class labs and review submissions, not own submissions
 
 ### Batch 13 — Events & CTF
 Super Admin/Admin and assigned tutor manage class events. Eligible approved student reads own class published events, registers once, sees challenges after start, submits flags and unlocks hints for own entry during active event, accesses alias-only event scoreboard. Guardian/public/nonparticipants denied CTF actions and scoreboard. Flags and score/hint/attempt ledgers remain private; no direct client DML. No paid or public event workflow yet.
+
+- Batch 14: all active verified roles may read/mark only their own inbox and set own reminder preferences. Admin/Super Admin only run reminder sweep or retrieve reports/export CSV. Anonymous, direct notification writes and non-administrative analytics denied; guardians do not receive automatic child notifications.

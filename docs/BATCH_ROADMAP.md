@@ -22,7 +22,7 @@ The numbering is a delivery breakdown of the original blueprint phases 0–13, n
 | 11 | Cyber Lab application-management layer; isolated runtime provider boundary | QA implementation: guided/challenge assignments, attempts, evidence, tutor review, private runtime metadata; interactive execution unavailable, release acceptance pending |
 | 12 | Practical assessments, learning rank transitions, explicit certificate eligibility/issuance/verification | QA implementation; anonymous verification, grade correction, certificate PDF and hosted acceptance pending |
 | 13 | Events, team registration, CTF flags/hints/scoring/scoreboards | QA implementation; public/paid events, artifact runtime, team corrections and hosted acceptance pending |
-| 14 | Notifications/delivery/reminders, reporting, comparison filters and safe CSV exports | Pending |
+| 14 | Notifications/delivery/reminders, reporting, comparison filters and safe CSV exports | QA implementation: private in-app notifications, manual reminder sweep, restricted reports and CSV; provider delivery, automatic scheduler, historical metrics and release acceptance pending |
 | 15 | Staging acceptance, full RLS/API/security/backup-restore checks, monitoring, docs/policies, deployment and rollback | Pending; explicit production approval required |
 
 ## Profile card and rank
