@@ -439,6 +439,51 @@ test('QA invoice and receipt lifecycle, isolation, immutable prices and transact
  await as('service_role','',()=>call('stripe_risk_event',['evt_refund','pi_fixture','refund']));
  assert.equal((await row('stripe_orders',stripeOrder.id)).state,'REVIEW');
  assert.equal((await d.query("select hh_private.stripe_paid_at($1,$2,$3::date::timestamp at time zone 'Asia/Kuala_Lumpur') as allowed",[other,cohort,stripeMonth])).rows[0].allowed,false);
+ // Recurring invoice fixtures: no provider calls and no live charges.
+ const subLearner='20000000-0000-4000-8000-000000000099';
+ await d.query('insert into auth.users(id,email_confirmed_at,email) values($1,now(),$2)',[subLearner,subLearner+'@example.test']);
+ await as('authenticated',root,()=>d.query("insert into public.learning_invitations(email,invited_role) values($1,'STUDENT')",[subLearner+'@example.test']));
+ await as('authenticated',subLearner,()=>call('claim_learning_invitation',['STUDENT']));
+ await as('authenticated',root,()=>call('assign_breaking_barriers_placement',[subLearner,cohort,0]));
+ const recurringPrice='price_1UquEC3W3WRtjrtj2Z8OOjto';
+ await as('service_role','',()=>assert.rejects(call('stripe_recurring_reserve',[subLearner,1500,recurringPrice])));
+ await d.exec('update hh_private.stripe_recurring_control set enabled=true');
+ await as('authenticated',subLearner,async()=>{
+  assert.equal(await call('stripe_recurring_open'),true);
+  await assert.rejects(call('stripe_recurring_reserve',[subLearner,1500,recurringPrice]));
+ });
+ let subscription;
+ await as('service_role','',async()=>{
+  await assert.rejects(call('stripe_recurring_reserve',[subLearner,1,recurringPrice]));
+  subscription=await call('stripe_recurring_reserve',[subLearner,1500,recurringPrice]);
+  assert.equal((await call('stripe_recurring_reserve',[subLearner,1500,recurringPrice])).id,subscription.id);
+  assert.equal(await call('stripe_recurring_bind',[subscription.id,'cs_live_recurring']),true);
+  assert.equal(await call('stripe_recurring_complete',[subscription.id,'cs_live_recurring','sub_fixture','cus_fixture','ACTIVE']),true);
+  await assert.rejects(call('stripe_reserve',[subLearner,subscription.first_month,1500,stripePrice]));
+ });
+ await as('authenticated',root,()=>assert.rejects(call('record_manual_payment',[subLearner,subscription.first_month,1500,today,'RECURRING-DUPLICATE'])));
+ await as('authenticated',other,async()=>assert.equal((await d.query('select id from public.stripe_subscriptions')).rows.length,0));
+ await as('authenticated',subLearner,async()=>{
+  assert.equal((await d.query('select id,state from public.stripe_subscriptions')).rows[0].state,'ACTIVE');
+  await assert.rejects(d.query('select subscription_id from public.stripe_subscriptions'));
+  await assert.rejects(d.query("update public.stripe_subscriptions set state='CANCELLED'"));
+ });
+ const renewalStart=new Date(subscription.first_month+'T00:00:00Z'),renewalEnd=new Date(renewalStart);renewalEnd.setUTCMonth(renewalEnd.getUTCMonth()+1);
+ const paidArgs=['evt_recurring','sub_fixture','cus_fixture','in_fixture','pi_recurring',recurringPrice,1500,renewalStart.toISOString(),renewalEnd.toISOString(),new Date().toISOString()];
+ await as('service_role','',async()=>{
+  await assert.rejects(call('stripe_recurring_paid',paidArgs.map((x,i)=>i===6?1:x)));
+  assert.equal(await call('stripe_recurring_paid',paidArgs),true);
+  assert.equal(await call('stripe_recurring_paid',paidArgs),true);
+  assert.equal(await call('stripe_recurring_sync',[subscription.id,'sub_fixture','cus_fixture','PAST_DUE']),true);
+ });
+ assert.equal((await d.query('select count(*)::int n from public.stripe_recurring_periods')).rows[0].n,1);
+ assert.equal((await d.query('select hh_private.stripe_paid_at($1,$2,$3::timestamptz) allowed',[subLearner,cohort,renewalStart.toISOString()])).rows[0].allowed,true);
+ await as('authenticated',other,async()=>assert.equal((await d.query('select id from public.stripe_recurring_periods')).rows.length,0));
+ await as('service_role','',()=>call('stripe_risk_event',['evt_recurringRefund','pi_recurring','refund']));
+ assert.equal((await d.query('select state from public.stripe_recurring_periods')).rows[0].state,'REVIEW');
+ assert.equal((await d.query('select hh_private.stripe_paid_at($1,$2,$3::timestamptz) allowed',[subLearner,cohort,renewalStart.toISOString()])).rows[0].allowed,false);
+ await as('service_role','',()=>call('stripe_recurring_sync',[subscription.id,'sub_fixture','cus_fixture','CANCELLED']));
+ await as('authenticated',root,()=>assert.rejects(call('record_manual_payment',[subLearner,subscription.first_month,1500,today,'RECURRING-CANCELLED-REVIEW'])));
  await d.exec("update hh_private.release_mode set mode='LOCKED'");
  await as('authenticated',root,async()=>{
   assert.equal(await call('production_workspace_open'),false);
