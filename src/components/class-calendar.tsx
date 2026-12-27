@@ -12,16 +12,16 @@ function sessionTime(s:CalendarSession) {
   return `${format.format(new Date(s.starts_at))} – ${format.format(new Date(s.ends_at))}`;
 }
 
-export function ClassCalendar({base,period,sessions,selectedValue,error,limited,page,manage=false,now}:{
+export function ClassCalendar({base,period,sessions,selectedValue,error,limited,page,manage=false,now,publicView=false}:{
   base:string;period:ReturnType<typeof calendarPeriod>;sessions:CalendarSession[];
-  selectedValue:unknown;error:boolean;limited:boolean;page:number;manage?:boolean;now:number
+  selectedValue:unknown;error:boolean;limited:boolean;page:number;manage?:boolean;now:number;publicView?:boolean
 }) {
   const {days,anchor,today,view,previous,next}=period;
   const requested=validDay(selectedValue);
   const selected=requested && days.includes(requested)?requested:days.includes(today)?today:
     days.find(d=>sessionsForDay(sessions,d).length>0)??days[0];
   const selectedSessions=sessionsForDay(sessions,selected);
-  const url=(v:string,d:string,day?:string) => base+'?'+new URLSearchParams({view:v,date:d,page:String(page),...(day?{day}:{})}).toString();
+  const url=(v:string,d:string,day?:string) => base+'?'+new URLSearchParams({view:v,date:d,page:String(page),...(day?{day}:{})}).toString()+(publicView?'#classes':'');
   const heading=view==='month'?monthFmt.format(civil(anchor)):`${shortFmt.format(civil(days[0]))} – ${shortFmt.format(civil(days.at(-1)!))}`;
   return <section className="portal-card hh-calendar" aria-label="Class calendar">
     <div className="hh-calendar-head">
@@ -37,10 +37,10 @@ export function ClassCalendar({base,period,sessions,selectedValue,error,limited,
         {['MON','TUE','WED','THU','FRI','SAT','SUN'].map(d=><div key={d} className="hh-calendar-weekday">{d}</div>)}
         {days.map(day=>{
           const items=sessionsForDay(sessions,day);
-          return <Link key={day} href={url(view,anchor,day)+'#day-agenda'} aria-label={dayFmt.format(civil(day))+' · '+items.length+' sessions'+(items.length?' · '+items.map(s=>s.title).join(', '):'')} aria-current={day===selected?'date':undefined}
+          return <Link key={day} href={url(view,anchor,day)+(publicView?'':'#day-agenda')} aria-label={dayFmt.format(civil(day))+' · '+items.length+' sessions'+(items.length?' · '+items.map(s=>s.title).join(', '):'')} aria-current={day===selected?'date':undefined}
             className={'hh-calendar-day'+(day===selected?' is-selected':'')+(day===today?' is-today':'')+(items.length?' has-sessions':'')+(day.slice(0,7)!==anchor.slice(0,7)&&view==='month'?' is-outside':'')}>
             <span className="hh-calendar-date">{Number(day.slice(-2))}</span>
-            {items.slice(0,3).map(s=><span className="hh-calendar-event" key={s.id}><time>{timeFmt.format(new Date(s.starts_at))}</time><span className="hh-calendar-event-class">{s.classLabel??s.classTitle}</span><span className="hh-calendar-event-title">{s.title}</span></span>)}
+            {items.slice(0,3).map(s=><span className="hh-calendar-event" key={s.id}><time>{timeFmt.format(new Date(s.starts_at))}</time><span className="hh-calendar-event-class">{s.classLabel??s.classTitle}</span>{!publicView&&<span className="hh-calendar-event-title">{s.title}</span>}</span>)}
             {items.length>3&&<span className="hh-calendar-more">+{items.length-3} more</span>}
           </Link>;
         })}
@@ -48,7 +48,7 @@ export function ClassCalendar({base,period,sessions,selectedValue,error,limited,
       <div id="day-agenda" className="hh-calendar-agenda">
         <h3>{dayFmt.format(civil(selected))}</h3>
         {manage&&<Link className="btn secondary" href={url(view,anchor,selected)+'#schedule-session'}>ADD SESSION ON THIS DATE</Link>}
-        {selectedSessions.length===0?<p>No sessions scheduled for this date.</p>:<ul>{selectedSessions.map(s=><li key={s.id}><div><strong>{s.title}</strong><span>{s.classTitle} · {s.programme}</span></div><span>{sessionTime(s)}</span>{manage&&+new Date(s.starts_at)>now&&<Link className="btn secondary" href={url(view,anchor,selected)+'&editSession='+encodeURIComponent(s.id)+'#edit-session'}>EDIT SESSION</Link>}</li>)}</ul>}
+        {selectedSessions.length===0?<p>No sessions scheduled for this date.</p>:<ul>{selectedSessions.map(s=><li key={s.id}><div><strong>{s.title}</strong><span>{publicView?s.programme:s.classTitle+' · '+s.programme}</span>{publicView&&<span>{s.seatsRemaining==null?'Enquire for availability':s.seatsRemaining===0?'Fully allocated':s.seatsRemaining+' seats available'}</span>}</div><span>{sessionTime(s)}</span>{manage&&+new Date(s.starts_at)>now&&<Link className="btn secondary" href={url(view,anchor,selected)+'&editSession='+encodeURIComponent(s.id)+'#edit-session'}>EDIT SESSION</Link>}</li>)}</ul>}
       </div>
     </>}
   </section>;

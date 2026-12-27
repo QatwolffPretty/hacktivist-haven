@@ -6,7 +6,7 @@ import {filterReport,reportCSV,calculated,reportRows} from '@/lib/reporting/filt
 export const dynamic='force-dynamic';
 export async function GET(req:Request,{params}:{params:Promise<{role:string}>}){
  const {role}=await params,a=await readAccount();
- if(!learningWorkspaceEnabled()||!['admin','super-admin'].includes(role)||a.status!=='active'||!hasRoute(a.account.roles,role))return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
+ if(!(await learningWorkspaceEnabled())||!['admin','super-admin'].includes(role)||a.status!=='active'||!hasRoute(a.account.roles,role))return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
  const q=Object.fromEntries(new URL(req.url).searchParams),f=filterReport(q);
  if(!f)return new Response('Invalid filters',{status:400});
  const db=await createClient(),r=await db.rpc('report_rows',f);

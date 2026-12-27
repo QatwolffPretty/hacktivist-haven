@@ -12,6 +12,17 @@ export type Database = {
   }
   public: {
     Tables: {
+      session_publications: {Row:{session_id:string;public_title:string;published:boolean;updated_by:string;updated_at:string};Insert:never;Update:never;Relationships:[]}
+
+      stripe_subscriptions: {Row:{id:string;student_id:string;plan_id:string;first_month:string;amount_sen:number;price_id:string;session_id:string|null;subscription_id:string|null;customer_id:string|null;state:string;created_at:string};Insert:never;Update:never;Relationships:[]}
+      stripe_recurring_periods: {Row:{id:string;reservation_id:string;billing_month:string;invoice_id:string;payment_intent_id:string;amount_sen:number;paid_at:string;state:string};Insert:never;Update:never;Relationships:[]}
+      stripe_orders: {
+        Row: {id:string;student_id:string;plan_id:string;billing_month:string;amount_sen:number;state:string;price_id:string;session_id:string|null;payment_intent_id:string|null;created_at:string;paid_at:string|null}
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+
       notifications: {
         Row: {
           created_at: string
@@ -1683,6 +1694,14 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      public_class_schedule: {Args:{p_start:string;p_end:string};Returns:{id:string;title:string;programme:string;starts_at:string;ends_at:string;seats_remaining:number|null}[]}
+      publish_class_session: {Args:{p_session:string;p_title:string;p_publish:boolean};Returns:boolean}
+
+      stripe_checkout_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      stripe_recurring_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      stripe_checkout_quote: { Args: Record<PropertyKey, never>; Returns: number | null }
+
+      production_workspace_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       inbox_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       mark_notice: { Args: { p_id: string }; Returns: boolean }
       set_notice_preferences: {

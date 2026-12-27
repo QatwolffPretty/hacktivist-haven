@@ -425,3 +425,6 @@
 .hh-learning .hh-prewrap{white-space:pre-wrap;margin-bottom:16px}
 .hh-learning h3{margin:16px 0 8px}
 .hh-learning input[type=file]{max-width:100%;overflow:hidden}
+
+.hh-public-list { margin-top: 18px; }
+.hh-public-list .learning-sessions { margin-top: 12px; }

@@ -1,0 +1,20 @@
+# Production backup and migration gate
+Status 27 Dec 2026 MYT: **BLOCKED** — no verified production backup or restore.
+Existing Supabase project vdzjliydmnmzkxbsjnsg is live; do not create another hosted project.
+Free plan has no automatic managed daily backups. Hostinger website backup is not a Supabase database or Storage backup.
+Official instructions: https://supabase.com/docs/guides/platform/backups and https://supabase.com/docs/guides/platform/migrating-within-supabase
+## Private operator backup (no extra hosted project)
+1. On a trusted machine with Docker, current Supabase CLI v3, GPG, and sufficient encrypted disk space, obtain the session-pooler connection from Supabase > Connect. Use TLS and store the DB URL/password privately, never in the GitHub repo, chat, terminal history or a public directory. The script requires SUPABASE_DB_URL, HH_BACKUP_DIR (private absolute path outside repo/webroot) and HH_BACKUP_RECIPIENT (verified GPG public-key fingerprint).
+2. Temporarily stop writes using a controlled maintenance window before the final snapshot (the three CLI dumps otherwise use different snapshots). Run `bash scripts/backup-supabase.sh`. The encrypted archive and SHA256 file must be retained offsite with restricted access. Protect and separately back up the GPG recovery key.
+3. Back up private Supabase Storage object bytes using the supported Storage/S3 interface to the same protected backup location, preserving bucket and path. DB dumps do not contain these objects. Retain Auth configuration, SMTP settings, redirect URLs, bucket policies, external integration settings and environment-variable names separately, with values stored in a credential manager. Never put service credentials in a backup report.
+4. Verify checksums, decrypt locally in an access-controlled recovery environment and confirm the three SQL files and Storage object manifest. Restore into a dedicated private recovery environment with equivalent Supabase versions/extensions and default privileges reviewed. Do not use production records in disposable QA or public environments. Verify Auth access, roles, schema, RLS, counts, file access and application smoke test. Destroy temporary plaintext securely according to policy. Record date, operator, encrypted archive identifier, checksum verification and restore result, not secrets.
+5. Schedule daily encrypted dumps on that trusted machine with cron or its scheduler. Example cron (MYT configured on host): `0 3 * * * /path/to/private-backup-wrapper.sh`. The wrapper loads credentials securely, runs the script, exports Storage objects and sends an alert on failure. Keep 7 daily and 4 weekly encrypted snapshots as an initial proposed retention policy, subject to privacy requirements. Test restoration periodically. This repository contains a DB dump script, not a running scheduler or complete Storage backup automation.
+## Migration inventory
+Live migration ledger read 27 Dec: 18 expected previous names; actual timestamp differences noted. Read-only metadata confirms existing classes, sessions, learner admissions, plans, placements and manual payment records. Release mode and all new tables below are absent.
+After backup and native acceptance, apply following files in order, by exact SQL from reviewed branch (not a blind db push):
+- 20261226121800_production_workspace_isolation.sql
+- 20261226142000_stripe_live_checkout.sql
+- 20261227030000_public_class_schedule.sql
+- 20261227040000_stripe_recurring.sql
+Review all migration contents, check dependencies and current policies, apply each transaction separately and verify ledger, permissions, RLS and function signatures before the next. Keep production_workspace, Stripe, recurring and public schedule switches disabled until acceptance; no QA mode in production.
+No production migration was applied in this session. PGlite fixtures are not native Supabase acceptance. Roll back app to last known-good release and leave new controls disabled if problems arise; never delete payment or enrollment history. Do not revert schema blindly after live writes.

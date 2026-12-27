@@ -11,3 +11,6 @@
 - Full synthetic Auth browser suite now 39/39; 4/4 targeted tests. Actual hosted user and private Storage HTTP acceptance still unverified. Native disposable Supabase stack failed to download runtime due to DNS restriction.
 - New core production switch is disabled by default; exact project origin required and preview refuses same origin if the production binding is configured. Advanced workspace remains QA-only. No actual production activation performed.
 - Read-only database checks: one verified Auth user, zero enrolments, all public tables have RLS, zero public buckets, 18 migrations match names (different timestamps). Continue to require actual restore proof, hosted acceptance and hosting-plan verification before merge/deploy.
+
+## Hostinger consolidated activation candidate
+Current main baseline 207b183223b5a66c2e85b49cb172cec57918409f. See PRODUCTION_ACTIVATION.md. Local candidate regression: 118/118 tests passed, lint/typecheck/build passed. Actual native Auth/Storage and restore evidence remains outstanding; no approval to open production workspaces on this evidence alone. QA payments stay isolated. No Stripe, runtime execution or live checkout enabled. Status PARTIAL / NO-GO.

@@ -1,5 +1,5 @@
 import 'server-only';
-import { databaseEnvironmentAllowed } from '@/lib/release/policy';
+import { databaseEnvironmentAllowed, deploymentEnvironment } from '@/lib/release/policy';
 
 function trustedOrigin(
   raw: string | undefined,
@@ -43,7 +43,7 @@ export function authConfig() {
 
   const localQA =
     process.env.HH_AUTH_LOCAL_QA === 'true' &&
-    !process.env.VERCEL_ENV;
+    deploymentEnvironment(process.env) === 'development';
 
   const site = trustedOrigin(
     process.env.HH_AUTH_SITE_URL,

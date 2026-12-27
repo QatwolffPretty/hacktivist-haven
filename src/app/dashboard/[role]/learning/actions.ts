@@ -10,7 +10,7 @@ function value(f:FormData,k:string,max:number){const v=f.get(k);return typeof v=
 function integer(f:FormData,k:string,min:number,max:number){const t=value(f,k,10);return t!==null&&/^\d+$/.test(t)&&Number(t)>=min&&Number(t)<=max?Number(t):null;}
 async function context(f:FormData,roles:string[]){
  const role=f.get('role');
- if(!learningWorkspaceEnabled()||typeof role!=='string'||!roles.includes(role))notFound();
+ if(!(await learningWorkspaceEnabled())||typeof role!=='string'||!roles.includes(role))notFound();
  const a=await readAccount();if(a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
  const db=await createClient(),c=parseUuid(f.get('class'));
  const path='/dashboard/'+role+'/learning'+(c?'?class='+c+'&':'?')+'notice=';

@@ -14,7 +14,7 @@ const notices:Record<string,string>={saved:'Saved.',submitted:'Submission record
 function Hidden({role,c}:{role:string;c:string}){return <><input type="hidden" name="role" value={role}/><input type="hidden" name="class" value={c}/></>;}
 const format=(d:string)=>new Date(d).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'});
 export default async function Assessments({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{class?:string;notice?:string;page?:string;student?:string;code?:string}>}){
- const {role}=await params;if(!learningWorkspaceEnabled()||!['super-admin','admin','tutor','student','guardian'].includes(role))notFound();
+ const {role}=await params;if(!(await learningWorkspaceEnabled())||!['super-admin','admin','tutor','student','guardian'].includes(role))notFound();
  const auth=await readAccount();if(auth.status==='signed-out')redirect('/login');if(auth.status!=='active'||!hasRoute(auth.account.roles,role))notFound();
  const db=await createClient(),q=await searchParams,student=role==='student',guardian=role==='guardian',superAdmin=role==='super-admin',base='/dashboard/'+role+'/assessments';
  const shell=(child:React.ReactNode)=><div className="portal hh-learning"><header className="portal-top"><Brand/><span className="portal-label">LEARNING / ASSESSMENTS</span><Link className="btn secondary" href={'/dashboard/'+role}>BACK TO DASHBOARD</Link></header><main className="portal-main learning-main grid-bg"><h1>Assessments & certificates.</h1><p className="lead">Verified practical outcomes · Malaysia time</p>{q.notice&&Object.hasOwn(notices,q.notice)&&<p className="portal-card" role="status">{notices[q.notice]}</p>}{child}</main></div>;

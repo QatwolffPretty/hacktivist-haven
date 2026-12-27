@@ -9,7 +9,7 @@ const staff=['super-admin','admin','tutor'];
 function field(f:FormData,k:string,max:number){const x=f.get(k);return typeof x==='string'&&x.length<=max?x.trim():null;}
 async function context(f:FormData,allowed:string[]){
  const role=f.get('role'),c=parseUuid(f.get('class'));
- if(!learningWorkspaceEnabled()||typeof role!=='string'||!allowed.includes(role)||!c)notFound();
+ if(!(await learningWorkspaceEnabled())||typeof role!=='string'||!allowed.includes(role)||!c)notFound();
  const a=await readAccount();if(a.status!=='active'||!hasRoute(a.account.roles,role))notFound();
  const db=await createClient();
  if(role==='tutor'){const r=await db.from('classes').select('id').eq('id',c).eq('instructor_id',a.account.id).maybeSingle();if(r.error||!r.data)notFound();}

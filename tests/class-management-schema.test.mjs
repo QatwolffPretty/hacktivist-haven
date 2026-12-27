@@ -75,6 +75,27 @@ test('Batch 9C-A class and session editing, audit, roster and cancellation',asyn
   await assert.rejects(edit(cohortB,1,tutor,1));
  });
  assert.equal((await d.query('select count(*)::int n from public.enrolments')).rows[0].n,0);
+ // Public storefront: explicitly published sessions only, no private metadata.
+ const publicQuery=()=>d.query("select * from public.public_class_schedule(now(),now()+interval '42 days')");
+ const publicLesson=await as('authenticated',root,()=>schedule(cohortB,'PRIVATE COHORT TITLE',start.s,start.e));
+ assert.equal(await as('anon','',async()=>(await publicQuery()).rows.length),0);
+ await as('anon','',()=>assert.rejects(d.query('select * from public.sessions')));
+ await as('anon','',()=>assert.rejects(d.query('select * from public.session_publications')));
+ for(const actor of [admin,tutor,student,guardian]) await as('authenticated',actor,()=>assert.rejects(call('publish_class_session',[publicLesson,'Public attempt',true])));
+ await as('authenticated',root,()=>call('publish_class_session',[publicLesson,'Networking fundamentals',true]));
+ const visible=await as('anon','',async()=>(await publicQuery()).rows);
+ assert.equal(visible.length,1);assert.equal(visible[0].title,'Networking fundamentals');assert.equal(visible[0].seats_remaining,0);
+ assert.deepEqual(Object.keys(visible[0]).sort(),['ends_at','id','programme','seats_remaining','starts_at','title']);
+ assert.equal(await as('anon','',async()=>(await d.query("select * from public.public_class_schedule(now(),now()+interval '43 days')")).rows.length),0);
+ await as('authenticated',root,()=>call('edit_session',[publicLesson,0,'Private updated title',start.s2,start.e2,false,'Move session']));
+ const moved=await as('anon','',async()=>(await publicQuery()).rows[0]);
+ assert.equal(+new Date(moved.starts_at),+new Date(start.s2));assert.equal(moved.title,'Networking fundamentals');
+ await as('authenticated',root,()=>call('publish_class_session',[publicLesson,'Networking fundamentals',false]));
+ assert.equal(await as('anon','',async()=>(await publicQuery()).rows.length),0);
+ await as('authenticated',root,()=>call('publish_class_session',[publicLesson,'Networking fundamentals',true]));
+ await as('authenticated',root,()=>call('edit_session',[publicLesson,1,null,null,null,true,'Cancelled']));
+ assert.equal(await as('anon','',async()=>(await publicQuery()).rows.length),0);
+ assert.equal((await d.query('select count(*)::int n from hh_storefront_private.publication_audit')).rows[0].n,3);
  // Cancelled session attendance blocked even at direct SQL writer boundary.
  await assert.rejects(d.query("insert into public.attendance(session_id,class_id,student_id,status,revision,marked_by) values($1,$2,$3,'PRESENT',1,$4)",[lesson,cohort,student,root]),/Cancelled session/);
  }finally{await d.close();}
