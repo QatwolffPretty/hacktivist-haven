@@ -1694,6 +1694,7 @@ export type Database = {
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
     Functions: {
+      public_special_programme_catalogue: {Args:Record<PropertyKey, never>;Returns:{slug:string;name:string;price_sen:number;application_closes_on:string|null;planned_start_on:string|null}[]}
       public_class_schedule: {Args:{p_start:string;p_end:string};Returns:{id:string;title:string;programme:string;starts_at:string;ends_at:string;seats_remaining:number|null}[]}
       publish_class_session: {Args:{p_session:string;p_title:string;p_publish:boolean};Returns:boolean}
 
@@ -2011,3 +2012,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+
