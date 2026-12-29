@@ -11,6 +11,7 @@ import {
 } from '@/components/auth-form';
 
 import { signUp } from '@/app/auth/actions';
+import { guestCheckoutStatus } from '@/lib/billing/stripe-live';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,19 +23,24 @@ export const metadata: Metadata = {
 export default async function Register({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string }>;
+  searchParams: Promise<{ notice?: string; checkout?: string }>;
 }) {
   if (!authConfig()?.signup) {
     notFound();
   }
 
+  const query=await searchParams;
+  const paymentStatus=query.checkout?await guestCheckoutStatus(query.checkout):null;
   return (
     <AuthShell
       title="CREATE ACCOUNT."
-      description="Adult learners can request a learner account. Guardian and staff access are assigned separately by Hacktivist Haven after verification."
-      notice={(await searchParams).notice}
+      description="Use the same email as your Stripe payment or an existing HH-approved invitation. Parents and guardians create their own account for Kids."
+      notice={query.notice}
     >
 
+      {paymentStatus==='PAID'&&<p role="status">Payment confirmed. Create your account using the email entered in Stripe.</p>}
+      {paymentStatus&&paymentStatus!=='PAID'&&<p role="status">Waiting for payment confirmation. Refresh this page shortly; do not pay again.</p>}
+      <p className="auth-small">New learner? <Link href="/#programmes">Choose a plan and pay first.</Link></p>
       <AuthForm
         action={signUp}
         submit="CREATE ACCOUNT →"
@@ -61,10 +67,7 @@ export default async function Register({
       </AuthForm>
 
       <p className="auth-small">
-        Kids must not register directly. A guardian
-        should contact HH to arrange authorised access.
-        Student eligibility and any purchases are
-        verified separately.
+        Children must not register directly. A parent or guardian registers using their payment email. Staff will confirm class placement.
       </p>
 
       <div className="auth-links">
