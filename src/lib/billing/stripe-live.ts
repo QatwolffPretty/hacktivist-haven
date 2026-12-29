@@ -142,7 +142,7 @@ export async function processLiveStripeEvent(event:Stripe.Event){
    }
    return;
   }
-  if(session.metadata?.hh_flow!=='bb_monthly_manual')return;
+  if(!['bb_monthly_manual','hh_standard_manual'].includes(session.metadata?.hh_flow??''))return;
   if(!session.livemode||session.mode!=='payment'||session.currency!=='myr'||session.amount_total===null)throw new Error('Invalid payment');
   const items=await stripe.checkout.sessions.listLineItems(session.id,{limit:2});
   if(items.has_more||items.data.length!==1||items.data[0].quantity!==1||!items.data[0].price||items.data[0].amount_total!==session.amount_total)throw new Error('Invalid line items');
@@ -187,4 +187,29 @@ export async function processLiveStripeEvent(event:Stripe.Event){
  }
  default:return;
  }
+}
+
+export async function getStandardOptions(actor:string,programme:string,kind:string):Promise<{id:string;name:string}[]>{
+ if(!stripeWebhookEnabled())return [];
+ try { const options=await rpc('stripe_standard_options',{p_actor:actor,p_programme:programme,p_kind:kind});return Array.isArray(options)?options:[]; } catch { return []; }
+}
+export async function startStandardCheckout(actor:string,student:string,programme:string,kind:string,month:string){
+ if(!['adult','student','kids'].includes(programme)||!['MONTHLY','TRIAL'].includes(kind)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new Error('Invalid plan');
+ const {data:plan,error}=await db().from('membership_plans').select('programme_slug,kind,price_sen,active').eq('programme_slug',programme).eq('kind',kind).single();
+ if(error||!plan)throw new Error('Catalogue unavailable');
+ const expected=await verifyLiveCataloguePrice(plan,'manual');
+ if(!expected)throw new Error('Catalogue mismatch');
+ const order=await rpc('stripe_standard_reserve',{p_actor:actor,p_student:student,p_programme:programme,p_kind:kind,p_month:month+'-01',p_amount:expected.amount,p_price:expected.id}) as Order;
+ const stripe=liveStripe();
+ const back=site()+'/?enrol='+programme+'&kind='+kind.toLowerCase();
+ const session=order.session_id?await stripe.checkout.sessions.retrieve(order.session_id):await stripe.checkout.sessions.create({
+  mode:'payment',line_items:[{price:order.price_id,quantity:1}],
+  client_reference_id:order.id,metadata:{hh_order:order.id,hh_flow:'hh_standard_manual'},
+  automatic_tax:{enabled:false},adaptive_pricing:{enabled:false},
+  success_url:back+'&notice=returned#enrolment',cancel_url:back+'&notice=cancelled#enrolment',
+ },{idempotencyKey:'hh-standard-'+order.id});
+ if(!session.livemode||session.status!=='open'||session.mode!=='payment'||session.client_reference_id!==order.id||session.currency!=='myr'||session.amount_total!==order.amount_sen||!session.url)throw new Error('Session unavailable');
+ const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error('Invalid checkout location');
+ if(!await rpc('stripe_standard_bind',{p_actor:actor,p_order:order.id,p_session:session.id}))throw new Error('Session could not be bound');
+ return url.href;
 }
