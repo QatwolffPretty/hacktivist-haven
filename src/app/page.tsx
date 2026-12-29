@@ -8,6 +8,7 @@ import { ClassCalendar } from '@/components/class-calendar';
 import { calendarPeriod } from '@/lib/learning/calendar';
 import { getPublicSchedule } from '@/lib/learning/public-schedule';
 import { previewsEnabled } from '@/lib/preview';
+import { stripeWebhookEnabled } from '@/lib/billing/stripe-live';
 
 export const dynamic = 'force-dynamic';
 const principles = [
@@ -66,7 +67,7 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
        {p.application_closes_on && <p>{closed ? 'Applications closed on ' : 'Applications close on '}{dateLabel(p.application_closes_on)}.</p>}
        {p.planned_start_on && <p>Planned start: {dateLabel(p.planned_start_on)}.</p>}
        <p>Admission is subject to approval and class placement. This advertised fee is not a public checkout offer.</p>
-       <div className="programme-actions"><a href={enquiry(p.name+' programme enquiry')}>{closed?'CONTACT HH':'ENQUIRE TO APPLY'} ↗</a></div>
+       <div className="programme-actions"><a href={enquiry(p.name+' programme enquiry')}>{closed?'CONTACT HH':'ENQUIRE TO APPLY'} ↗</a>{p.slug==='special-breaking-barriers-2027'&&stripeWebhookEnabled()&&<Link href="/dashboard/student/stripe">APPROVED LEARNERS: PAYMENT OPTIONS →</Link>}</div>
      </article>;
    })}
    <div className="three-grid benefit-grid">{[['CERTIFICATE','Issued only after eligibility checks and authorised issuance, with grade, date and verification identifier.'],['TRAINING TRANSCRIPT','A structured record of modules, learning status and attendance.'],['INSTRUCTOR RECORD','Progress notes and attendance are designed to reflect participation and demonstrated understanding.']].map(([t,d])=><article key={t}><h3>{t}</h3><p>{d}</p></article>)}</div></div></section>
