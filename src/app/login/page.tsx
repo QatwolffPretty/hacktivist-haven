@@ -12,6 +12,7 @@ import {
   AuthShell,
   EmailField,
   PasswordField,
+  SocialAuth,
 } from '@/components/auth-form';
 
 import {
@@ -42,6 +43,8 @@ export default async function LoginPage({
         description="Sign in to your Hacktivist Haven account. Your verified role determines which workspace you can access."
         notice={notice}
       >
+
+        {config.signup && <SocialAuth />}
 
         <AuthForm action={signIn} submit="SIGN IN →">
           <EmailField />
