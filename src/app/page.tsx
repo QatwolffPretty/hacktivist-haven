@@ -8,8 +8,22 @@ import { ClassCalendar } from '@/components/class-calendar';
 import { calendarPeriod } from '@/lib/learning/calendar';
 import { getPublicSchedule } from '@/lib/learning/public-schedule';
 import { previewsEnabled } from '@/lib/preview';
-import { stripeWebhookEnabled } from '@/lib/billing/stripe-live';
+import { redirect } from 'next/navigation';
+import { readAccount } from '@/lib/auth/account';
+import { stripeWebhookEnabled, getStandardOptions, startStandardCheckout } from '@/lib/billing/stripe-live';
 
+async function beginStandardPayment(form:FormData){
+ 'use server';
+ const programme=String(form.get('programme')??''),kind=String(form.get('kind')??'');
+ if(!['adult','student','kids'].includes(programme)||!['MONTHLY','TRIAL'].includes(kind))redirect('/#programmes');
+ const back='/?enrol='+programme+'&kind='+kind.toLowerCase();
+ const account=await readAccount();
+ if(account.status!=='active')redirect('/login');
+ let url:string;
+ try { url=await startStandardCheckout(account.account.id,String(form.get('student')??''),programme,kind,String(form.get('month')??'')); }
+ catch { redirect(back+'&notice=unavailable#enrolment'); }
+ redirect(url);
+}
 export const dynamic = 'force-dynamic';
 const principles = [
   ['WHAT WE DO','Structured technology and cybersecurity education for adults, verified IT students and younger learners. Monthly tracks, trials and selected specialist sessions.'],
@@ -32,18 +46,20 @@ const faqs = [
 function Heading({label,solid,outline,description}:{label:string;solid:string;outline:string;description?:string}) {
  return <div className="section-heading"><div><p className="eyebrow">{label}</p><h2>{solid}<br/><span className="outline">{outline}</span></h2></div>{description&&<p>{description}</p>}</div>;
 }
-export default async function Home({searchParams}:{searchParams:Promise<{view?:string;date?:string;day?:string;enrol?:string;kind?:string}>}){
+export default async function Home({searchParams}:{searchParams:Promise<{view?:string;date?:string;day?:string;enrol?:string;kind?:string;notice?:string}>}){
  const query=await searchParams; const period=calendarPeriod(query.view,query.date); const schedule=await getPublicSchedule(period);
  const displayTime=new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'});
  const [catalogue, specialProgrammes] = await Promise.all([getCatalogue(), getSpecialProgrammeCatalogue()]); const preview = previewsEnabled();
  const chosen = programmes.find(p => p.id === query.enrol);
  const trial = query.kind === 'trial';
  const selectedPrice = chosen && catalogue.mode === 'live' ? catalogue.prices[chosen.id]?.[trial?'trial':'monthly'] : undefined;
+ const account=chosen?await readAccount():null;
+ const options=chosen&&account?.status==='active'?await getStandardOptions(account.account.id,chosen.id,trial?'TRIAL':'MONTHLY'):[];
  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const dateLabel = (date:string) => new Intl.DateTimeFormat('en-MY',{timeZone:'UTC',dateStyle:'long'}).format(new Date(date+'T00:00:00Z'));
- const priceNotice = catalogue.mode === 'live' ? 'Published catalogue prices. Online checkout is not yet enabled.' : catalogue.mode === 'reference' ? 'Initial reference catalogue · not live pricing. Confirm fees and availability by enquiry.' : 'Live pricing is temporarily unavailable. Contact us to confirm fees.';
+ const priceNotice = catalogue.mode === 'live' ? 'Published catalogue prices. Verified and approved learners can pay through Stripe.' : catalogue.mode === 'reference' ? 'Initial reference catalogue · not live pricing. Confirm fees and availability by enquiry.' : 'Live pricing is temporarily unavailable. Contact us to confirm fees.';
  return <><Header preview={preview}/><main id="main-content">
-   {chosen&&<section id="enrolment" className="section grid-bg"><div className="wrap"><div className="portal-card"><p className="eyebrow">ENROLMENT / ACCOUNT VERIFICATION</p><h2>{chosen.label} {trial?'TRIAL CLASS':'MONTHLY TRAINING'}</h2><p>{formatPrice(selectedPrice)} {trial?' / trial':' / month'}</p><p>{chosen.id==='kids'?'A verified parent or guardian account and approved learner access are required.':'Sign in with your verified account and complete learning admissions before payment.'}</p><p role="status">Online payment for this plan is not yet available. No payment will be requested before approval.</p><div className="actions"><Link className="btn primary" href={chosen.id==='kids'?'/dashboard/guardian':'/dashboard/student/admissions'}>CONTINUE TO ACCOUNT →</Link><Link className="btn secondary" href="/login">SIGN IN</Link>{chosen.id!=='kids'&&<Link className="btn secondary" href="/register">CREATE ACCOUNT</Link>}<Link href="/#programmes">CHANGE PLAN</Link></div></div></div></section>}
+   {chosen&&<section id="enrolment" className="section grid-bg"><div className="wrap"><div className="portal-card"><p className="eyebrow">ENROLMENT / ACCOUNT VERIFICATION</p><h2>{chosen.label} {trial?'TRIAL CLASS':'MONTHLY TRAINING'}</h2><p>{formatPrice(selectedPrice)} {trial?' / trial':' / month'}</p><p>{chosen.id==='kids'?'A verified parent or guardian account and approved learner access are required.':'Sign in with your verified account and complete learning admissions before payment.'}</p>{query.notice==='returned'&&<p role="status">Checkout returned. Payment is recorded after Stripe confirms it.</p>}{query.notice==='cancelled'&&<p role="status">Checkout cancelled.</p>}{query.notice==='unavailable'&&<p role="alert">Checkout unavailable or existing payment requires review. Contact HH before trying again.</p>}{options.length>0&&selectedPrice!=null?<form action={beginStandardPayment} className="auth-form"><input type="hidden" name="programme" value={chosen.id}/><input type="hidden" name="kind" value={trial?'TRIAL':'MONTHLY'}/><label>Learner<select name="student" required>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>{trial?<input type="hidden" name="month" value={today.slice(0,7)}/>:<label>Billing month (MYT)<input type="month" name="month" min={today.slice(0,7)} max={new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),1)).toISOString().slice(0,7)} defaultValue={today.slice(0,7)} required/></label>}<p>{trial?'One trial session.':'Payment for one month. No automatic renewal.'}</p><button className="btn primary" type="submit">PAY {formatPrice(selectedPrice)} VIA STRIPE →</button></form>:<p role="status">Sign in and complete programme approval before payment.</p>}<div className="actions"><Link className="btn primary" href={chosen.id==='kids'?'/dashboard/guardian':'/dashboard/student/admissions'}>CONTINUE TO ACCOUNT →</Link><Link className="btn secondary" href="/login">SIGN IN</Link>{chosen.id!=='kids'&&<Link className="btn secondary" href="/register">CREATE ACCOUNT</Link>}<Link href="/#programmes">CHANGE PLAN</Link></div></div></div></section>}
    <section className="hero grid-bg" id="home"><div className="wrap hero-layout">
      <div className="hero-copy"><p className="eyebrow">{'// HACKTIVIST HAVEN / CYBER EDUCATION'}</p><h1>CYBER EDUCATION.<br/>REAL<br/>ENVIRONMENTS.<br/><span className="outline">PRACTICAL<br/>KNOWLEDGE.</span></h1>
        <p className="hero-description">Structured technology and cybersecurity education through guided learning, live instruction and practical, real-life demonstrations.</p>
