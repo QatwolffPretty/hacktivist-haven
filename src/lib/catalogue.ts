@@ -26,3 +26,17 @@ export async function getCatalogue(): Promise<Catalogue> {
     return { mode: 'unavailable', prices: {} };
   }
 }
+
+/** Explicitly published special-programme marketing data, never checkout eligibility. */
+export async function getSpecialProgrammeCatalogue() {
+  if (process.env.HH_ENABLE_LIVE_CATALOGUE !== 'true') return [];
+  try {
+    const client = await createClient();
+    const {data,error} = await client.rpc('public_special_programme_catalogue');
+    if (error || !data) return [];
+    return data.filter(row => Number.isSafeInteger(row.price_sen) && row.price_sen > 0);
+  } catch {
+    return [];
+  }
+}
+
