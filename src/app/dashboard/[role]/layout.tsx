@@ -32,6 +32,40 @@ export default async function DashboardLayout({children, params}: {
   const workspaceEnabled = await learningWorkspaceEnabled();
   const management = managementEnabled() && isAdminRoute(route);
   const base = '/dashboard/' + route;
+  const classes = learningEnabled() && (learningRoute(route) || (onboardingEnabled() && route==='student'));
+  const admissions = onboardingEnabled() && admissionsRoute(route);
+  const programmes = management && route==='super-admin' && programmeDraftsEnabled();
+  const tracking = trackingEnabled() && trackingRoute(route);
+  const stripe = stripeWebhookEnabled() && billingRoute(route);
+  const payments = billingEnabled() && billingRoute(route);
+  const reconciliation = manualPaymentSurfaceEnabled() && billingRoute(route);
+  const reports = workspaceEnabled && ['super-admin','admin'].includes(route);
+  const groups = [
+    { label:'Finance', items:[
+      management && {href:base+'?section=pricing',label:'Pricing'},
+      management && {href:base+'?section=audit',label:'Price audit'},
+      stripe && {href:base+'/stripe',label:'Stripe payments'},
+      payments && {href:base+'/payments',label:'Payments & invoices'},
+      reconciliation && {href:base+'/reconciliation',label:'Recorded payments'},
+    ]},
+    { label:'Education', items:[
+      programmes && {href:base+'/programmes',label:'Programmes'},
+      classes && {href:base+'/classes',label:'Classes & lessons'},
+      admissions && {href:base+'/admissions',label:'Learning admissions'},
+      workspaceEnabled && {href:base+'/learning',label:route==='guardian'?'Linked learners':'Syllabus & resources'},
+      workspaceEnabled && {href:base+'/assessments',label:'Assessments & certificates'},
+      tracking && {href:base+'/tracking',label:'Attendance & progress'},
+    ]},
+    { label:'Cyber activities', items:[
+      workspaceEnabled && route!=='guardian' && {href:base+'/labs',label:'Cyber Lab'},
+      workspaceEnabled && route!=='guardian' && {href:base+'/events',label:'Events & CTF'},
+    ]},
+    { label:'Administration', items:[
+      management && {href:base+'?section=accounts',label:'Accounts'},
+      workspaceEnabled && {href:base+'/notifications',label:'Notifications'},
+      reports && {href:base+'/reports',label:'Reports & analytics'},
+    ]},
+  ];
   return <div className="portal hh-dashboard-shell">
     <style>{`
       .hh-dashboard-shell > .portal-top { position: sticky; top: 0; z-index: 20; }
@@ -44,14 +78,40 @@ export default async function DashboardLayout({children, params}: {
       .hh-dashboard-content > .portal > .portal-layout > .portal-side { display: none; }
       .hh-dashboard-content .portal-main { width: 100%; min-width: 0; }
       .hh-dashboard-content .learning-main { max-width: 1280px; }
+      .hh-dashboard-shell .portal-menu { display: grid; gap: 3px; overflow: visible; }
+      .hh-dashboard-shell .hh-nav-group { min-width: 0; }
+      .hh-dashboard-shell .hh-nav-group summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; padding: 10px 12px; font: 600 12px/1.45 var(--mono); color: #ddd; border-left: 2px solid transparent; }
+      .hh-dashboard-shell .hh-nav-group summary::-webkit-details-marker { display: none; }
+      .hh-dashboard-shell .hh-nav-group summary::after { content: '›'; color: #999; font-size: 17px; line-height: 1; transition: transform .15s ease; }
+      .hh-dashboard-shell .hh-nav-group[open] summary::after { transform: rotate(90deg); color: #ff5156; }
+      .hh-dashboard-shell .hh-nav-group[open] summary, .hh-dashboard-shell .hh-nav-group summary:hover { color: #fff; background: #201011; border-left-color: var(--red); }
+      .hh-dashboard-shell .hh-nav-items { display: grid; margin: 3px 0 6px 14px; padding-left: 4px; border-left: 1px solid #343434; }
+      .hh-dashboard-shell .hh-nav-items a { padding: 8px 10px; font-size: 11px; white-space: normal; }
+      .hh-dashboard-content .portal-card:has(> form.learning-form):not(.wide) { max-width: 880px; }
+      .hh-dashboard-content .learning-form { max-width: 100%; min-width: 0; }
+      .hh-dashboard-content .learning-form label { min-width: 0; }
+      .hh-dashboard-content .learning-form input:not([type=checkbox]):not([type=radio]), .hh-dashboard-content .learning-form select, .hh-dashboard-content .learning-form textarea { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
+      .hh-dashboard-content .learning-form > .btn { justify-self: start; width: auto; max-width: 100%; }
+      .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 18px; }
+      .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) > label:has(input[name=name]),
+      .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) > label:has(input[name=slug]),
+      .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) > p,
+      .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) > .btn { grid-column: 1 / -1; }
+      .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) > label:has(input[name=price]) { grid-column: 1 / -1; max-width: 240px; }
+      @media (max-width: 560px) {
+        .hh-dashboard-content .learning-form:has(> label > input[name=slug]):has(> label > input[name=price]) { grid-template-columns: minmax(0,1fr); }
+        .hh-dashboard-content .learning-form > .btn { width: 100%; }
+      }
       @media (min-width: 821px) {
         .hh-dashboard-shell > .portal-layout > .portal-side { position: sticky; top: 75px; align-self: start; max-height: calc(100dvh - 75px); overflow-y: auto; }
       }
       @media (max-width: 820px) {
         .hh-dashboard-shell > .portal-top { position: static; }
         .hh-dashboard-shell > .portal-layout > .portal-side { padding: 12px 16px; }
-        .hh-dashboard-shell > .portal-layout > .portal-side .portal-menu,
         .hh-dashboard-shell > .portal-layout > .portal-side .role-links { display: flex; flex-flow: row nowrap; overflow-x: auto; }
+        .hh-dashboard-shell > .portal-layout > .portal-side .portal-menu { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 4px; overflow: visible; }
+        .hh-dashboard-shell .hh-nav-group summary { padding: 9px 10px; }
+        .hh-dashboard-shell .hh-nav-items { margin-left: 6px; }
         .hh-dashboard-shell > .portal-layout > .portal-side a { flex: 0 0 auto; }
         .hh-dashboard-content .portal-main { padding-inline: 16px; }
       }
@@ -66,20 +126,13 @@ export default async function DashboardLayout({children, params}: {
         <p className="eyebrow">NAVIGATION</p>
         <nav className="portal-menu" aria-label="Account navigation">
           <Link href={base}>Overview<span>›</span></Link>
-          {management && ([['pricing','Pricing'],['accounts','Accounts'],['audit','Price audit']] as const).map(([key,label]) => <Link key={key} href={base+'?section='+key}>{label}<span>›</span></Link>)}
-          {management && route==='super-admin' && programmeDraftsEnabled() && <Link href={base+'/programmes'}>Programmes<span>›</span></Link>}
-          {learningEnabled() && (learningRoute(route) || (onboardingEnabled() && route==='student')) && <Link href={base+'/classes'}>Classes &amp; sessions<span>›</span></Link>}
-          {onboardingEnabled() && admissionsRoute(route) && <Link href={base+'/admissions'}>Learning admissions<span>›</span></Link>}
-          {workspaceEnabled && <Link href={base+'/learning'}>{route==='guardian'?'Linked learners':'Syllabus & resources'}<span>›</span></Link>}
-          {workspaceEnabled && route!=='guardian' && <Link href={base+'/labs'}>Cyber Lab<span>›</span></Link>}
-          {workspaceEnabled && <Link href={base+'/assessments'}>Assessments & certificates<span>›</span></Link>}
-          {workspaceEnabled && route!=='guardian' && <Link href={base+'/events'}>Events & CTF<span>›</span></Link>}
-          {workspaceEnabled && <Link href={base+'/notifications'}>Notifications<span>›</span></Link>}
-          {workspaceEnabled && ['super-admin','admin'].includes(route) && <Link href={base+'/reports'}>Reports & analytics<span>›</span></Link>}
-          {trackingEnabled() && trackingRoute(route) && <Link href={base+'/tracking'}>Attendance &amp; progress<span>›</span></Link>}
-          {stripeWebhookEnabled() && billingRoute(route) && <Link href={base+'/stripe'}>Stripe payments<span>›</span></Link>}
-          {billingEnabled() && billingRoute(route) && <Link href={base+'/payments'}>Payments &amp; invoices<span>›</span></Link>}
-          {manualPaymentSurfaceEnabled() && billingRoute(route) && <Link href={base+'/reconciliation'}>Recorded payments<span>›</span></Link>}
+          {groups.map(group=>{
+            const items=group.items.filter((item): item is {href:string;label:string}=>Boolean(item));
+            return items.length>0&&<details key={group.label} className="hh-nav-group">
+              <summary>{group.label}</summary>
+              <div className="hh-nav-items">{items.map(item=><Link key={item.href} href={item.href}>{item.label}<span>›</span></Link>)}</div>
+            </details>;
+          })}
           <Link href="/">Public website<span>↗</span></Link>
         </nav>
       </aside>
