@@ -8,6 +8,7 @@ import {
   AuthShell,
   EmailField,
   PasswordField,
+  SocialAuth,
 } from '@/components/auth-form';
 
 import { signUp } from '@/app/auth/actions';
@@ -41,6 +42,7 @@ export default async function Register({
       {paymentStatus==='PAID'&&<p role="status">Payment confirmed. Create your account using the email entered in Stripe.</p>}
       {paymentStatus&&paymentStatus!=='PAID'&&<p role="status">Waiting for payment confirmation. Refresh this page shortly; do not pay again.</p>}
       <p className="auth-small">New learner? <Link href="/#programmes">Choose a plan and pay first.</Link></p>
+      <SocialAuth registration />
       <AuthForm
         action={signUp}
         submit="CREATE ACCOUNT →"
