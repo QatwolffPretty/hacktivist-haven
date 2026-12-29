@@ -142,6 +142,7 @@ export async function processLiveStripeEvent(event:Stripe.Event){
    }
    return;
   }
+  if(session.metadata?.hh_flow==='hh_guest_checkout'){await processGuestSession(event,session);return;}
   if(!['bb_monthly_manual','hh_standard_manual'].includes(session.metadata?.hh_flow??''))return;
   if(!session.livemode||session.mode!=='payment'||session.currency!=='myr'||session.amount_total===null)throw new Error('Invalid payment');
   const items=await stripe.checkout.sessions.listLineItems(session.id,{limit:2});
@@ -182,7 +183,7 @@ export async function processLiveStripeEvent(event:Stripe.Event){
   const payment=await stripe.charges.retrieve(charge);
   if(!payment.livemode)throw new Error('Invalid charge');
   const intent=getId(payment.payment_intent);
-  if(intent)await rpc('stripe_risk_event',{p_event:event.id,p_intent:intent,p_reason:event.type==='charge.refunded'?'refund':event.type==='charge.dispute.created'?'dispute':'fraud_warning'});
+  if(intent){await markGuestRisk(intent);await rpc('stripe_risk_event',{p_event:event.id,p_intent:intent,p_reason:event.type==='charge.refunded'?'refund':event.type==='charge.dispute.created'?'dispute':'fraud_warning'});}
   return;
  }
  default:return;
@@ -212,4 +213,65 @@ export async function startStandardCheckout(actor:string,student:string,programm
  const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error('Invalid checkout location');
  if(!await rpc('stripe_standard_bind',{p_actor:actor,p_order:order.id,p_session:session.id}))throw new Error('Session could not be bound');
  return url.href;
+}
+
+const guestProgrammes=['adult','student','kids','special-breaking-barriers-2027'];
+export async function startGuestCheckout(programme:string,kind:string,sessionClass?:string){
+ if(!guestProgrammes.includes(programme)||!['MONTHLY','TRIAL'].includes(kind)||(programme==='special-breaking-barriers-2027'&&kind!=='MONTHLY'))throw new Error('Invalid plan');
+ const client=db();
+ const {data:plan,error}=await client.from('membership_plans').select('programme_slug,kind,price_sen,active').eq('programme_slug',programme).eq('kind',kind).single();
+ if(error||!plan)throw new Error('Catalogue unavailable');
+ if(programme==='special-breaking-barriers-2027'){
+  if(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())>'2026-12-30')throw new Error('Applications closed');
+ }
+ const expected=await verifyLiveCataloguePrice({...plan,active:plan.active||programme==='special-breaking-barriers-2027'},'manual');
+ if(!expected)throw new Error('Catalogue mismatch');
+ let selectedSession:string|null=null;
+ if(sessionClass){
+  if(!/^[0-9a-f-]{36}$/i.test(sessionClass))throw new Error('Invalid class');
+  const from=new Date(),to=new Date(from.getTime()+366*86400000);
+  const {data:scheduled,error:scheduleError}=await client.rpc('public_class_schedule',{p_start:from.toISOString(),p_end:to.toISOString()});
+  const labels:Record<string,string>={adult:'Adult',student:'IT Student',kids:'Kids','special-breaking-barriers-2027':'Breaking Barriers: Women in Cybersecurity 2027'};
+  if(scheduleError||!Array.isArray(scheduled)||!scheduled.some(s=>s.id===sessionClass&&s.programme===labels[programme]&&(s.seats_remaining===null||s.seats_remaining>0)))throw new Error('Class unavailable');
+  selectedSession=sessionClass;
+ }
+ const {data:order,error:reserveError}=await client.from('stripe_guest_orders').insert({programme_slug:programme,kind,price_id:expected.id,amount_sen:expected.amount,session_class_id:selectedSession}).select('id').single();
+ if(reserveError||!order)throw new Error('Checkout unavailable');
+ const stripe=liveStripe();
+ const session=await stripe.checkout.sessions.create({mode:'payment',line_items:[{price:expected.id,quantity:1}],client_reference_id:order.id,metadata:{hh_order:order.id,hh_flow:'hh_guest_checkout'},integration_identifier:'hh_guest_checkout_kvpmxqza',automatic_tax:{enabled:false},adaptive_pricing:{enabled:false},success_url:site()+'/register?checkout={CHECKOUT_SESSION_ID}',cancel_url:site()+'/?notice=cancelled#programmes'},{idempotencyKey:'hh-guest-'+order.id});
+ if(!session.livemode||session.status!=='open'||session.mode!=='payment'||session.currency!=='myr'||session.amount_total!==expected.amount||session.client_reference_id!==order.id||!session.url)throw new Error('Session unavailable');
+ const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error('Invalid checkout location');
+ const {error:bindError}=await client.from('stripe_guest_orders').update({session_id:session.id}).eq('id',order.id);
+ if(bindError)throw new Error('Session not bound');
+ return url.href;
+}
+async function processGuestSession(event:Stripe.Event,session:Stripe.Checkout.Session){
+ if(!session.livemode||session.mode!=='payment'||session.currency!=='myr'||session.metadata?.hh_order!==session.client_reference_id)throw new Error('Invalid guest payment');
+ const client=db(); const {data:order,error}=await client.from('stripe_guest_orders').select('*').eq('id',session.client_reference_id!).eq('session_id',session.id).single();
+ if(error||!order||session.amount_total!==order.amount_sen)throw new Error('Guest checkout not bound');
+ const items=await liveStripe().checkout.sessions.listLineItems(session.id,{limit:2});
+ if(items.has_more||items.data.length!==1||items.data[0].quantity!==1||items.data[0].price?.id!==order.price_id||items.data[0].amount_total!==order.amount_sen)throw new Error('Guest payment mismatch');
+ if(order.state==='PAID'||order.state==='REVIEW')return;
+ const intent=getId(session.payment_intent);let state='PENDING',paidAt:string|null=null;
+ if(session.payment_status==='paid'&&session.status==='complete'&&intent){
+  const pi=await liveStripe().paymentIntents.retrieve(intent,{expand:['latest_charge']});
+  if(!pi.livemode||pi.status!=='succeeded'||pi.currency!=='myr'||pi.amount_received!==order.amount_sen||!pi.latest_charge||typeof pi.latest_charge==='string')throw new Error('Guest payment facts invalid');
+  paidAt=new Date(pi.latest_charge.created*1000).toISOString();state=pi.latest_charge.refunded||pi.latest_charge.amount_refunded>0||pi.latest_charge.disputed||['FAILED','EXPIRED'].includes(order.state)?'REVIEW':'PAID';
+ }else if(session.status==='expired')state='EXPIRED';
+ else if(event.type==='checkout.session.async_payment_failed')state='FAILED';
+ const email=session.customer_details?.email?.trim().toLowerCase()??null;
+ if(state==='PAID'&&!email)state='REVIEW';
+ const {error:updateError}=await client.from('stripe_guest_orders').update({state,buyer_email:email,payment_intent_id:intent,paid_at:paidAt}).eq('id',order.id).in('state',['RESERVED','PENDING','FAILED','EXPIRED']);
+ if(updateError)throw new Error('Guest reconciliation failed');
+}
+async function markGuestRisk(intent:string){
+ const {error}=await db().from('stripe_guest_orders').update({state:'REVIEW'}).eq('payment_intent_id',intent);
+ if(error)throw new Error('Guest payment risk reconciliation failed');
+}
+export async function guestSignupAllowed(email:string){
+ try{return await rpc('stripe_guest_signup_allowed',{p_email:email})===true;}catch{return false;}
+}
+export async function guestCheckoutStatus(sessionId:string){
+ if(!/^cs_live_[A-Za-z0-9]+$/.test(sessionId))return 'unknown';
+ try{const {data,error}=await db().from('stripe_guest_orders').select('state').eq('session_id',sessionId).maybeSingle();return error?'unknown':data?.state??'unknown';}catch{return 'unknown';}
 }
