@@ -126,6 +126,7 @@ export default async function DashboardLayout({children, params}: {
         <p className="eyebrow">NAVIGATION</p>
         <nav className="portal-menu" aria-label="Account navigation">
           <Link href={base}>Overview<span>›</span></Link>
+          <Link href={base+'/profile'}>My profile<span>›</span></Link>
           {groups.map(group=>{
             const items=group.items.filter((item): item is {href:string;label:string}=>Boolean(item));
             return items.length>0&&<details key={group.label} className="hh-nav-group">
