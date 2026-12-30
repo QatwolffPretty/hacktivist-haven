@@ -38,6 +38,36 @@ export async function createClass(form: FormData) {
   redirect(path + '?notice=' + (saved ? 'class-saved' : 'failed'));
 }
 
+export async function createClassAndSession(form:FormData) {
+  const path=await requireAdmin(form);
+  const title=titleValue(form.get('title')), programme=programmeValue(form.get('programme'));
+  const instructor=parseUuid(form.get('instructor')), rawAssistant=form.get('assistant');
+  const assistant=rawAssistant===''?null:parseUuid(rawAssistant), capacity=capacityValue(form.get('capacity'));
+  const session=titleValue(form.get('sessionTitle')), start=malaysiaDateTime(form.get('start')), end=malaysiaDateTime(form.get('end'));
+  const manual=onboardingEnabled()&&form.get('manual')==='yes';
+  if(!title||!programme||!instructor||capacity===null||!session||!start||!end||end<=start||(rawAssistant!==''&&!assistant)||assistant===instructor||(manual&&programme!=='adult')) redirect(path+'?notice=invalid');
+  let saved=false;
+  try {
+    const client=await createClient();
+    const {data,error}=await client.rpc('create_class_and_session',{p_title:title,p_programme:programme,p_instructor:instructor,p_assistant:assistant,p_capacity:capacity,p_manual:manual,p_session_title:session,p_start:start,p_end:end});
+    saved=!error&&!!data;
+  } catch {}
+  const day=String(form.get('start')).slice(0,10);
+  redirect(path+'?notice='+(saved?'class-session-saved&date='+encodeURIComponent(day)+'&day='+encodeURIComponent(day):'failed'));
+}
+export async function setClassAssistant(form:FormData) {
+  const path=await requireManagement(form);
+  const id=parseUuid(form.get('classId')), expected=revisionValue(form.get('revision')), reason=changeReason(form.get('reason'));
+  const raw=form.get('assistant'), assistant=raw===''?null:parseUuid(raw);
+  if(!id||expected===null||!reason||(raw!==''&&!assistant)) returnTo(path,form,'invalid');
+  let notice='failed';
+  try {
+    const client=await createClient();
+    const {data,error}=await client.rpc('set_class_assistant',{p_class:id,p_expected:expected,p_assistant:assistant,p_reason:reason});
+    if(!error)notice=data?'assistant-saved':'conflict';
+  } catch {}
+  returnTo(path,form,notice);
+}
 export async function createSession(form: FormData) {
   const path = await requireAdmin(form);
   const title = titleValue(form.get('title'));
