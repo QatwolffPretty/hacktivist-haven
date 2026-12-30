@@ -21,13 +21,11 @@ function CalendarExport({session,publicView}:{session:CalendarSession;publicView
   const description='Hacktivist Haven | '+session.programme;
   const apple='/api/calendar?'+new URLSearchParams({id:session.id,visibility:publicView?'public':'private',date:session.starts_at.slice(0,10)}).toString();
   const google='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:title,dates:start+'/'+end,details:description,ctz:'Asia/Kuala_Lumpur'}).toString();
-  return <details style={{flex:'0 0 100%',paddingTop:4}}>
-    <summary style={{cursor:'pointer',fontSize:'.8rem',fontWeight:600}}>ADD TO CALENDAR</summary>
-    <div style={{display:'flex',flexWrap:'wrap',gap:8,paddingTop:8}}>
-      <a className="btn secondary" href={apple}>APPLE CALENDAR / .ICS</a>
-      <a className="btn secondary" href={google} target="_blank" rel="noopener noreferrer">GOOGLE CALENDAR</a>
-    </div>
-  </details>;
+  const iconStyle={display:'inline-grid',placeItems:'center',width:44,height:44,border:'1px solid #4a4a4a',background:'#101010'} as const;
+  return <div role="group" aria-label="Add to calendar" style={{display:'flex',gap:8,alignItems:'center'}}>
+    <a href={apple} aria-label="Add to Apple Calendar" title="Add to Apple Calendar" style={iconStyle}><svg aria-hidden="true" width="26" height="26" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#fff"/><path d="M1 7a6 6 0 0 1 6-6h14a6 6 0 0 1 6 6v3H1Z" fill="#f03d43"/><text x="14" y="22" textAnchor="middle" fontSize="13" fontWeight="600" fill="#202124" fontFamily="Arial,sans-serif">31</text></svg></a>
+    <a href={google} target="_blank" rel="noopener noreferrer" aria-label="Add to Google Calendar" title="Add to Google Calendar" style={iconStyle}><svg aria-hidden="true" width="26" height="26" viewBox="0 0 28 28"><path d="M3 1h22v8H9v16H1V3a2 2 0 0 1 2-2Z" fill="#4285f4"/><path d="M25 1h2v17l-8 8V9h6Z" fill="#34a853"/><path d="M1 19h18v8H3a2 2 0 0 1-2-2Z" fill="#fbbc04"/><path d="M19 19h8l-8 8Z" fill="#ea4335"/><rect x="8" y="8" width="13" height="13" fill="#fff"/><text x="14.5" y="18" textAnchor="middle" fontSize="10" fontWeight="600" fill="#4285f4" fontFamily="Arial,sans-serif">31</text></svg></a>
+  </div>;
 }
 
 export function ClassCalendar({base,period,sessions,selectedValue,error,limited,page,manage=false,now,publicView=false}:{
