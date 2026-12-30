@@ -7,12 +7,12 @@ export function Header({ preview = false }: { preview?: boolean }) {
     <div className="wrap nav-bar">
       <Brand/>
       <nav className="desktop-nav" aria-label="Primary navigation">
-        <Link href="/">HOME</Link><Link href="/#programmes">PROGRAMS</Link><Link href="/#classes">UPCOMING CLASSES</Link><Link href="/#about">ABOUT</Link><Link href="/login">STUDENT LOGIN</Link>
+        <Link href="/">HOME</Link><Link href="/#programmes">PROGRAMS</Link><Link href="/#classes">UPCOMING CLASSES</Link><Link href="/#about">ABOUT</Link><Link href="/login">LOGIN</Link>
       </nav>
       <a className="btn primary nav-cta" href="/#programmes">ENROL NOW <span aria-hidden="true">↗</span></a>
       <details className="mobile-nav">
         <summary>MENU <span aria-hidden="true">+</span></summary>
-        <nav aria-label="Mobile navigation"><Link href="/">Home</Link><Link href="/#programmes">Programs</Link><Link href="/#classes">Upcoming classes</Link><Link href="/#about">About</Link><Link href="/login">Student login</Link>{preview&&<Link href="/preview/admin">Dashboard previews</Link>}</nav>
+        <nav aria-label="Mobile navigation"><Link href="/">Home</Link><Link href="/#programmes">Programs</Link><Link href="/#classes">Upcoming classes</Link><Link href="/#about">About</Link><Link href="/login">Login</Link>{preview&&<Link href="/preview/admin">Dashboard previews</Link>}</nav>
       </details>
     </div>
   </header>;
