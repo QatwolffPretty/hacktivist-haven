@@ -12,7 +12,7 @@ export type AccountRoute = typeof roleRoutes[AccountRole];
 export const roleLabels: Record<AccountRole, string> = {
   SUPER_ADMIN: 'Super Admin',
   ADMIN: 'Admin',
-  INSTRUCTOR: 'Tutor',
+  INSTRUCTOR: 'Instructor',
   STUDENT: 'Student',
   GUARDIAN: 'Guardian',
 };
