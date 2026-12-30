@@ -37,6 +37,48 @@ export const metadata: Metadata = {
   },
 };
 
+
+type InstructorClass = { id:string; title:string; instructor_id:string|null; trainer_assistant_id:string|null; capacity:number };
+type InstructorLesson = { id:string; class_id:string; title:string; starts_at:string; ends_at:string };
+type InstructorStudent = { student_id:string; display_name:string|null };
+
+async function InstructorOverview({ accountId }: { accountId:string }) {
+  const client = await createClient();
+  const assigned = await client.from('classes').select('id,title,instructor_id,trainer_assistant_id,capacity')
+    .or(`instructor_id.eq.${accountId},trainer_assistant_id.eq.${accountId}`).order('title');
+  if (assigned.error) return <section className="portal-card wide"><h2>Teaching overview</h2><p>Assigned classes could not be loaded. Please try again.</p></section>;
+  const classes = (assigned.data ?? []) as unknown as InstructorClass[];
+  const ids = classes.map(c => c.id);
+  const upcoming = ids.length ? await client.from('sessions').select('id,class_id,title,starts_at,ends_at')
+    .in('class_id',ids).is('cancelled_at',null).gte('starts_at',new Date().toISOString()).order('starts_at').limit(20) : null;
+  const lessons = (upcoming?.data ?? []) as unknown as InstructorLesson[];
+  const rosters = await Promise.all(classes.map(async c => {
+    if (c.instructor_id !== accountId) return { ...c, students: [] as InstructorStudent[], unavailable:true };
+    const result = await client.rpc('learning_roster',{p_class:c.id});
+    return { ...c, students: (result.data ?? []) as InstructorStudent[], unavailable:!!result.error };
+  }));
+  const format = (value:string) => new Intl.DateTimeFormat('en-MY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kuala_Lumpur'}).format(new Date(value));
+  return <section className="portal-card wide" aria-label="Teaching overview">
+    <p className="eyebrow">TEACHING OVERVIEW</p>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:'1rem'}}>
+      <div className="portal-card" style={{minWidth:0,margin:0}}>
+        <h2>Upcoming lessons</h2>
+        {upcoming?.error ? <p>Schedule unavailable. Please try again.</p> : !lessons.length ? <p>No upcoming assigned lessons.</p> : lessons.map(s => <div key={s.id} style={{borderTop:'1px solid #333',padding:'0.8rem 0'}}>
+          <strong>{s.title}</strong><p>{classes.find(c=>c.id===s.class_id)?.title} · {format(s.starts_at)} MYT</p>
+        </div>)}
+        <Link className="btn secondary" href="/dashboard/instructor/classes">View schedule</Link>
+      </div>
+      <div className="portal-card" style={{minWidth:0,margin:0}}>
+        <h2>Assigned students</h2>
+        {!rosters.length ? <p>No classes assigned.</p> : rosters.map(c => <details key={c.id} style={{borderTop:'1px solid #333',padding:'0.8rem 0'}}>
+          <summary style={{cursor:'pointer',overflowWrap:'anywhere'}}>{c.title} · {c.instructor_id===accountId?'Instructor':'Trainer Assistant'}{!c.unavailable ? ` · ${c.students.length} / ${c.capacity} enrolled` : ''}</summary>
+          {c.unavailable ? <p>Roster access unavailable for this assignment.</p> : !c.students.length ? <p>No enrolled students yet.</p> : <ul>{c.students.map(s=><li key={s.student_id}>{s.display_name?.trim() || 'Name not set'}</li>)}</ul>}
+        </details>)}
+      </div>
+    </div>
+  </section>;
+}
+
 export default async function DashboardRole({
   params,
   searchParams,
@@ -245,7 +287,7 @@ export default async function DashboardRole({
                 </div>
               </section>
 
-              <section className="portal-card wide">
+              {role === 'INSTRUCTOR' ? <InstructorOverview accountId={account.id} /> : <section className="portal-card wide">
                 <p className="eyebrow">WORKSPACE STATUS</p>
 
                 <h2>Account access active.</h2>
@@ -258,7 +300,7 @@ export default async function DashboardRole({
                     ? 'Pricing, accounts and price audit are available for review.'
                     : 'Management modules remain disabled.'}
                 </p>
-              </section>
+              </section>}
             </>
           ) : (
             <AdminWorkspace
