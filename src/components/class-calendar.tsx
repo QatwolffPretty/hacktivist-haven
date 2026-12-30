@@ -15,32 +15,16 @@ function sessionTime(s:CalendarSession) {
 // Calendar exports contain only information already shown in this calendar.
 // UTC timestamps preserve the actual event time on any device/time zone.
 const calendarTimestamp=(value:string|Date)=>new Date(value).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
-const escapeCalendarText=(value:string)=>value.replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
-function foldCalendarLine(line:string) {
-  const encoder=new TextEncoder();
-  let parts:string[]=[], current='', length=0;
-  for(const character of line){
-    const size=encoder.encode(character).length;
-    if(length+size>75){parts.push(current);current=' ';length=1;}
-    current+=character;length+=size;
-  }
-  parts.push(current);
-  return parts.join('\r\n');
-}
 function CalendarExport({session,publicView}:{session:CalendarSession;publicView:boolean}) {
   const start=calendarTimestamp(session.starts_at), end=calendarTimestamp(session.ends_at);
   const title=publicView?session.title:session.classTitle+' — '+session.title;
   const description='Hacktivist Haven | '+session.programme;
-  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Hacktivist Haven//Class Schedule//EN','CALSCALE:GREGORIAN',
-    'BEGIN:VEVENT','UID:'+encodeURIComponent(session.id)+'@hacktivisthaven.tech','DTSTAMP:'+calendarTimestamp(new Date()),
-    'DTSTART:'+start,'DTEND:'+end,'SUMMARY:'+escapeCalendarText(title),'DESCRIPTION:'+escapeCalendarText(description),
-    'END:VEVENT','END:VCALENDAR'];
-  const ics=lines.map(foldCalendarLine).join('\r\n')+'\r\n';
+  const apple='/api/calendar?'+new URLSearchParams({id:session.id,visibility:publicView?'public':'private',date:session.starts_at.slice(0,10)}).toString();
   const google='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:title,dates:start+'/'+end,details:description,ctz:'Asia/Kuala_Lumpur'}).toString();
   return <details style={{flex:'0 0 100%',paddingTop:4}}>
     <summary style={{cursor:'pointer',fontSize:'.8rem',fontWeight:600}}>ADD TO CALENDAR</summary>
     <div style={{display:'flex',flexWrap:'wrap',gap:8,paddingTop:8}}>
-      <a className="btn secondary" href={'data:text/calendar;charset=utf-8,'+encodeURIComponent(ics)} download="hacktivist-haven-session.ics">APPLE / OUTLOOK (.ICS)</a>
+      <a className="btn secondary" href={apple}>APPLE CALENDAR / .ICS</a>
       <a className="btn secondary" href={google} target="_blank" rel="noopener noreferrer">GOOGLE CALENDAR</a>
     </div>
   </details>;
@@ -55,7 +39,7 @@ export function ClassCalendar({base,period,sessions,selectedValue,error,limited,
   const selected=requested && days.includes(requested)?requested:days.includes(today)?today:
     days.find(d=>sessionsForDay(sessions,d).length>0)??days[0];
   const selectedSessions=sessionsForDay(sessions,selected);
-  const url=(v:string,d:string,day?:string) => base+'?'+new URLSearchParams({view:v,date:d,page:String(page),...(day?{day}:{})}).toString()+(publicView?'#classes':'');
+  const url=(v:string,d:string,day?:string) => base+'?'+new URLSearchParams({view:v,date:d,page:String(page),...(day?{day}:{}),...(!publicView?{tab:'calendar'}:{})}).toString()+(publicView?'#classes':'');
   const heading=view==='month'?monthFmt.format(civil(anchor)):`${shortFmt.format(civil(days[0]))} – ${shortFmt.format(civil(days.at(-1)!))}`;
   return <section className="portal-card hh-calendar" aria-label="Class calendar">
     <div className="hh-calendar-head">
@@ -81,7 +65,7 @@ export function ClassCalendar({base,period,sessions,selectedValue,error,limited,
       </div>
       <div id="day-agenda" className="hh-calendar-agenda">
         <h3>{dayFmt.format(civil(selected))}</h3>
-        {manage&&<Link className="btn secondary" href={url(view,anchor,selected)+'#schedule-session'}>ADD SESSION ON THIS DATE</Link>}
+        {manage&&<Link className="btn secondary" href={url(view,anchor,selected).replace('tab=calendar','tab=classes')+'#schedule-session'}>SCHEDULE LESSON ON THIS DATE</Link>}
         {selectedSessions.length===0?<p>No sessions scheduled for this date.</p>:<ul>{selectedSessions.map(s=><li key={s.id}><div><strong>{s.title}</strong><span>{publicView?s.programme:s.classTitle+' · '+s.programme}</span>{publicView&&<span>{s.seatsRemaining==null?'Enquire for availability':s.seatsRemaining===0?'Fully allocated':s.seatsRemaining+' seats available'}</span>}</div><span>{sessionTime(s)}</span>{manage&&+new Date(s.starts_at)>now&&<Link className="btn secondary" href={url(view,anchor,selected)+'&editSession='+encodeURIComponent(s.id)+'#edit-session'}>EDIT SESSION</Link>}{+new Date(s.ends_at)>now&&<CalendarExport session={s} publicView={publicView}/>}</li>)}</ul>}
       </div>
     </>}
