@@ -18,18 +18,18 @@ function Hidden({ctx}:{ctx:Context}) {
 }
 export function EditClassForm({row,tutors,ctx}:{row:ClassRow;tutors:Tutor[];ctx:Context}) {
  return <section className="portal-card" id="edit-class"><h2>Edit class</h2>
-  <p>Changes are recorded in the schedule audit. Tutor changes are restricted once a class has enrolled students or past sessions.</p>
+  <p>Changes are recorded in the schedule audit. Instructor changes are restricted once a class has enrolled students or past sessions.</p>
   <form className="learning-form" action={editClass}>
     <Hidden ctx={ctx}/><input type="hidden" name="classId" value={row.id}/><input type="hidden" name="revision" value={row.revision}/>
     <label>Class title<input name="title" defaultValue={row.title} required maxLength={120}/></label>
     {row.cohort_code&&<label>Preferred timing<input name="window" defaultValue={row.preferred_window??''} required maxLength={120}/></label>}
-    <label>Tutor<select name="instructor" defaultValue={row.instructor_id??''} required={!!row.instructor_id}>
+    <label>Instructor<select name="instructor" defaultValue={row.instructor_id??''} required={!!row.instructor_id}>
       <option value="" disabled={!!row.instructor_id}>Unassigned draft</option>
-      {row.instructor_id&&!tutors.some(t=>t.id===row.instructor_id)&&<option value={row.instructor_id}>Current tutor (not available for new assignments)</option>}
+      {row.instructor_id&&!tutors.some(t=>t.id===row.instructor_id)&&<option value={row.instructor_id}>Current instructor (not available for new assignments)</option>}
       {tutors.map(t=><option key={t.id} value={t.id}>{t.display_name||t.id}</option>)}
     </select></label>
     <label>Capacity<input name="capacity" type="number" min={1} max={500} defaultValue={row.capacity??''} required={!!row.instructor_id}/></label>
-    {!row.instructor_id&&<p>For an unassigned draft, leave both tutor and capacity blank, or set both to make the assignment.</p>}
+    {!row.instructor_id&&<p>For an unassigned draft, leave both instructor and capacity blank, or set both to make the assignment.</p>}
     <label>Reason for change<textarea name="reason" required maxLength={500}/></label>
     <div className="actions"><SubmitButton>SAVE CLASS</SubmitButton><Link className="btn secondary" href={managementUrl(ctx)}>Back</Link></div>
   </form></section>;
