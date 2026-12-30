@@ -11,7 +11,7 @@ import { learningRoute } from '@/lib/learning/policy';
 import { createClient } from '@/lib/supabase/server';
 import { ClassCalendar } from '@/components/class-calendar';
 import { calendarPeriod, validDay } from '@/lib/learning/calendar';
-import { createClass, createSession, assignCohortTutor, publishSession } from './actions';
+import { createClassAndSession, createSession, assignCohortTutor, publishSession, setClassAssistant } from './actions';
 import { ClassRosters, EditClassForm, EditSessionForm, managementUrl } from './management';
 import { parseUuid } from '@/lib/admin/policy';
 
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Classes and sessions', robots: { index: false, follow: false } };
 const notices: Record<string, string> = {
   'session-published':'Session published to storefront.', 'session-unpublished':'Session removed from storefront.',
-  'class-saved': 'Class created.', 'tutor-assigned':'Tutor assigned successfully.', 'session-saved': 'Session scheduled.',
+  'class-session-saved':'Class created and first session scheduled.', 'assistant-saved':'Trainer Assistant updated.', 'class-saved': 'Class created.', 'tutor-assigned':'Instructor assigned successfully.', 'session-saved': 'Session scheduled.',
   'class-edited':'Class updated.', 'session-edited':'Session updated.', 'session-cancelled':'Session cancelled. History retained.',
   'conflict':'This record has changed. Refresh and try again.',
   'learner-approved':'Email approved. Share the registration link privately; no email was sent. Assign the group after the learner claims access.',
@@ -53,7 +53,7 @@ export default async function ClassesPage({ params, searchParams }: {
   const ctx={base,period,page,learnerPage,day,now};
   const editClassId=manage?parseUuid(query.editClass):null;
   const editSessionId=manage?parseUuid(query.editSession):null;
-  const editClassRow=editClassId?await client.from('classes').select('id,title,programme_slug,instructor_id,capacity,cohort_code,preferred_window,revision').eq('id',editClassId).maybeSingle():null;
+  const editClassRow=editClassId?await client.from('classes').select('id,title,programme_slug,instructor_id,trainer_assistant_id,capacity,cohort_code,preferred_window,revision').eq('id',editClassId).maybeSingle():null;
   const editSessionRow=editSessionId?await client.from('sessions').select('id,class_id,title,starts_at,ends_at,revision,cancelled_at').eq('id',editSessionId).maybeSingle():null;
   // Independently query the requested calendar period, not the paginated class list.
   // The cookie-bound client and existing sessions/classes RLS remain authoritative.
@@ -64,7 +64,7 @@ export default async function ClassesPage({ params, searchParams }: {
   const calendarClasses=calendarIds.length?await client.from('classes').select('id,title,programme_slug,cohort_code').in('id',calendarIds):{data:[],error:null};
   const calendarNames=new Map((calendarClasses.data??[]).map(c=>[c.id,c]));
   const calendarSessions=calendarRows.flatMap(s=>{const c=calendarNames.get(s.class_id);return c?[{...s,classTitle:c.title,classLabel:c.cohort_code?'Class '+c.cohort_code:c.title,programme:c.programme_slug}]:[];});
-  const classesResponse = await client.from('classes').select('id,title,programme_slug,instructor_id,capacity,cohort_code,preferred_window,revision').order('created_at', {ascending:false}).order('id').range((page-1)*25, page*25);
+  const classesResponse = await client.from('classes').select('id,title,programme_slug,instructor_id,trainer_assistant_id,capacity,cohort_code,preferred_window,revision').order('created_at', {ascending:false}).order('id').range((page-1)*25, page*25);
   const classes = (classesResponse.data ?? []).slice(0,25);
   const more = (classesResponse.data?.length ?? 0) > 25;
   const ids = classes.map(c => c.id);
@@ -98,45 +98,54 @@ export default async function ClassesPage({ params, searchParams }: {
         {manage&&editClassRow?.data&&<EditClassForm row={editClassRow.data} tutors={options} ctx={ctx}/>}
         {manage&&editSessionRow?.data&&<EditSessionForm row={editSessionRow.data} ctx={ctx}/>}
         {manage&&((editClassId&&!editClassRow?.data)||(editSessionId&&!editSessionRow?.data))&&<p role="alert">Selected record unavailable.</p>}
-        {admin && <div className="learning-forms">
-          <section className="portal-card"><h2>Create class</h2>
-            {!options.length ? <p>No active tutor accounts yet. Existing draft cohorts are listed below. Tutors must verify and claim their approved role before assignment.</p> :
-              <form className="learning-form" action={createClass}>
+        {admin && <section className="portal-card" id="schedule-session" style={{maxWidth:880}}><h2>Classes &amp; scheduling</h2><p>Create a new class with its first session, or add another session to an existing class.</p><details open={!classes.length}><summary><strong>Create class &amp; first session</strong></summary>
+            {!options.length ? <p>No active instructor accounts yet. Existing draft cohorts are listed below. Instructors must verify and claim their approved role before assignment.</p> :
+              <form className="learning-form" action={createClassAndSession}>
                 <input type="hidden" name="route" value={role}/>
                 <label>Class title<input name="title" required maxLength={120}/></label>
                 <label>Programme<select name="programme" required>{(programsResponse.data ?? []).map(p=><option key={p.slug} value={p.slug}>{p.name}</option>)}</select></label>
-                <label>Tutor<select name="instructor" required><option value="">Select tutor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || p.id}</option>)}</select></label>
+                <label>Instructor<select name="instructor" required><option value="">Select instructor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || p.id}</option>)}</select></label>
+                <label>Trainer Assistant (optional)<select name="assistant"><option value="">No assistant</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || p.id}</option>)}</select></label>
                 {(instructorsResponse.data?.length ?? 0) > 100 && <p>Showing the first 100 instructor assignments.</p>}
                 <label>Capacity<input name="capacity" type="number" min={1} max={500} required/></label>
                 {onboardingEnabled()&&<label><span><input type="checkbox" name="manual" value="yes" style={{width:'auto'}}/> Allow manual unpaid Adult enrolment (no paid entitlement)</span></label>}
-                <button className="btn primary" type="submit">CREATE CLASS</button>
+                <h3>First session</h3>
+                <label>Session title<input name="sessionTitle" required maxLength={120}/></label>
+                <label>Start (MYT)<input name="start" type="datetime-local" required defaultValue={manage&&day?day+'T09:00':undefined}/></label>
+                <label>End (MYT)<input name="end" type="datetime-local" required defaultValue={manage&&day?day+'T10:00':undefined}/></label>
+                <button className="btn primary" type="submit">CREATE CLASS &amp; SCHEDULE</button>
               </form>}
-          </section>
-          <section className="portal-card" id="schedule-session"><h2>Schedule session</h2>
+          </details>
+          <details open={!!day}><summary><strong>Add session to existing class</strong></summary>
             {!classes.length ? <p>Create a class before scheduling a session.</p> : <form className="learning-form" action={createSession}>
               <input type="hidden" name="route" value={role}/>
               <label>Class<select name="classId" required>{classes.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
               <label>Session title<input name="title" required maxLength={120}/></label>
               <label>Start (MYT)<input name="start" type="datetime-local" required defaultValue={manage&&day?day+'T09:00':undefined}/></label>
               <label>End (MYT)<input name="end" type="datetime-local" required defaultValue={manage&&day?day+'T10:00':undefined}/></label>
-              <button className="btn primary" type="submit">SCHEDULE SESSION</button>
+              <button className="btn primary" type="submit">ADD SESSION</button>
             </form>}
-          </section>
-        </div>}
+          </details>
+        </section>}
         {!classes.length ? <section className="portal-card"><h2>No classes yet.</h2><p>{admin ? 'No cohorts or classes have been created yet.' : 'Classes assigned to you will appear here.'}</p></section> :
           <div className="learning-list">
             {classes.map(c=><section className="portal-card" key={c.id}>
               <div className="learning-card-heading"><div><p className="eyebrow">{c.programme_slug}</p><h2>{c.title}</h2></div><span>{c.instructor_id?'Assigned':'DRAFT · Unassigned'} · Capacity: {c.capacity??'To be set'}</span></div>
               {c.preferred_window&&<p>Preferred window: {c.preferred_window} (time to confirm)</p>}
-              {admin && <p>Tutor: {options.find(p=>p.id===c.instructor_id)?.display_name || c.instructor_id || 'Not assigned'}</p>}
+              {admin && <><p>Instructor: {options.find(p=>p.id===c.instructor_id)?.display_name || c.instructor_id || 'Not assigned'}</p><p>Trainer Assistant: {options.find(p=>p.id===c.trainer_assistant_id)?.display_name || c.trainer_assistant_id || 'Not assigned'}</p></>}
+              {manage&&c.instructor_id&&<details><summary>Manage Trainer Assistant</summary><form className="learning-form" action={setClassAssistant}>
+                <input type="hidden" name="route" value={role}/><input type="hidden" name="classId" value={c.id}/><input type="hidden" name="revision" value={c.revision}/><input type="hidden" name="date" value={period.anchor}/><input type="hidden" name="view" value={period.view}/><input type="hidden" name="page" value={page}/>
+                <label>Trainer Assistant<select name="assistant" defaultValue={c.trainer_assistant_id??''}><option value="">No assistant</option>{c.trainer_assistant_id&&!options.some(p=>p.id===c.trainer_assistant_id)&&<option value={c.trainer_assistant_id}>Current assistant (unavailable)</option>}{options.filter(p=>p.id!==c.instructor_id).map(p=><option key={p.id} value={p.id}>{p.display_name||p.id}</option>)}</select></label>
+                <label>Reason for change<input name="reason" required maxLength={500}/></label><button className="btn secondary" type="submit">SAVE ASSISTANT</button>
+              </form></details>}
               {manage&&<Link className="btn secondary" href={managementUrl(ctx,{editClass:c.id})+'#edit-class'}>EDIT CLASS</Link>}
               {role==='super-admin'&&!manage&&c.cohort_code&&!c.instructor_id&&<form className="learning-form" action={assignCohortTutor}>
                 <input type="hidden" name="route" value={role}/>
                 <input type="hidden" name="classId" value={c.id}/>
-                <label>Assign tutor<select name="instructor" required disabled={!options.length}><option value="">Select verified tutor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name||p.id}</option>)}</select></label>
+                <label>Assign instructor<select name="instructor" required disabled={!options.length}><option value="">Select verified instructor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name||p.id}</option>)}</select></label>
                 <label>Class capacity<input type="number" name="capacity" min={1} max={500} required disabled={!options.length}/></label>
-                <button className="btn primary" disabled={!options.length}>ASSIGN TUTOR</button>
-                {!options.length&&<p>Awaiting tutor account activation.</p>}
+                <button className="btn primary" disabled={!options.length}>ASSIGN INSTRUCTOR</button>
+                {!options.length&&<p>Awaiting instructor account activation.</p>}
               </form>}
               <ul className="learning-sessions">{sessions.filter(s=>s.class_id===c.id).map(s=><li key={s.id}><strong>{s.title}{s.cancelled_at?' · CANCELLED':''}</strong><span>{displayDate(s.starts_at)} — {displayDate(s.ends_at)}</span>{manage&&!s.cancelled_at&&+new Date(s.starts_at)>now&&<Link className="btn secondary" href={managementUrl(ctx,{editSession:s.id})+'#edit-session'}>EDIT SESSION</Link>}</li>)}</ul>
               {!sessions.some(s=>s.class_id===c.id) && <p>No sessions listed.</p>}
