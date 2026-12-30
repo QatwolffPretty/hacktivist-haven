@@ -18,6 +18,9 @@ import { parseUuid } from '@/lib/admin/policy';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Classes and sessions', robots: { index: false, follow: false } };
+type CohortChoice={class_id:string;title:string;cohort_code:string;preferred_window:string|null;instructor_name:string;capacity:number;remaining:number;selected:boolean};
+type Assignment={class_id:string;class_title:string;student_id:string;display_name:string|null;assignment_type:string;assigned_at:string};
+async function chooseClass(form:FormData){'use server';const a=await readAccount();if(a.status==='signed-out')redirect('/login');if(a.status!=='active'||!hasRoute(a.account.roles,'student'))notFound();const id=parseUuid(form.get('classId'));if(!id)redirect('/dashboard/student/classes?notice=choice-unavailable');const db=await createClient();const r=await (db as any).rpc('choose_own_cohort',{p_class:id});const status=r.error?'unavailable':String(r.data);redirect('/dashboard/student/classes?notice=choice-'+(['selected','already-assigned','not-approved','full','unavailable'].includes(status)?status:'unavailable'));}
 const notices: Record<string, string> = {
   'session-published':'Session published to storefront.', 'session-unpublished':'Session removed from storefront.',
   'class-session-saved':'Class created and first session scheduled.', 'assistant-saved':'Trainer Assistant updated.', 'class-saved': 'Class created.', 'tutor-assigned':'Instructor assigned successfully.', 'session-saved': 'Session scheduled.',
@@ -25,6 +28,7 @@ const notices: Record<string, string> = {
   'conflict':'This record has changed. Refresh and try again.',
   'learner-approved':'Email approved. Share the registration link privately; no email was sent. Assign the group after the learner claims access.',
   'placement-saved':'Student group saved. No paid enrolment or entitlement granted.',
+  'choice-selected':'Class selected successfully. Your instructor can now see your assignment.', 'choice-already-assigned':'You already have an assigned class. Contact HH to request a change.', 'choice-not-approved':'Only approved learners can choose a class.', 'choice-full':'This class is full. Choose another available class.', 'choice-unavailable':'Class selection unavailable. Refresh and try again.',
   'duplicate':'An approval already exists. Check approval history.',
   invalid: 'Check your class or session details.', failed: 'Unable to save. Check the details or try again.',
 };
@@ -48,6 +52,11 @@ export default async function ClassesPage({ params, searchParams }: {
   const page = typeof query.page === 'string' && /^\d{1,4}$/.test(query.page) ? Math.max(1, Number(query.page)) : 1;
   const base = '/dashboard/' + role + '/classes';
   const client = await createClient();
+  const choiceResponse=role==='student'?await (client as any).rpc('available_cohort_choices'):{data:[],error:null};
+  const choices=(choiceResponse.data??[]) as CohortChoice[];
+  const selectedChoice=choices.find(c=>c.selected);
+  const rosterResponse=admin||role==='tutor'?await (client as any).rpc('class_assignment_roster'):{data:[],error:null};
+  const assignedRows=(rosterResponse.data??[]) as Assignment[];
   const period = calendarPeriod(query.view,query.date);
   const now=period.now;
   const learnerPage=typeof query.learners==='string'&&/^\d{1,4}$/.test(query.learners)?Math.max(1,Number(query.learners)):1;
@@ -94,6 +103,8 @@ export default async function ClassesPage({ params, searchParams }: {
       <p className="lead">{admin?'A class is a learner group. A lesson is one scheduled teaching slot for that group.':'Your schedule · Malaysia time (UTC+8)'}</p>
       {admin&&<nav className="actions" aria-label="Learning management"><Link className={'btn '+(tab==='classes'?'primary':'secondary')} href={base+'?tab=classes'}>CLASSES</Link><Link className={'btn '+(tab==='calendar'?'primary':'secondary')} href={base+'?tab=calendar'}>CALENDAR</Link>{manage&&onboardingEnabled()&&<Link className="btn secondary" href={base+'#class-roster'}>STUDENTS</Link>}</nav>}
       {notice && <p role="status" className="portal-card">{notice}</p>}
+      {role==='student'&&<section className="portal-card wide" style={{padding:20,marginBottom:20}}><h2 style={{fontSize:24}}>Choose your class</h2>{choiceResponse.error?<p role="alert">Class choices unavailable. Refresh and try again.</p>:selectedChoice?<><p><strong>{selectedChoice.title}</strong> · {selectedChoice.instructor_name}</p><p>{selectedChoice.preferred_window??'Schedule to be confirmed'}</p><p>Assigned successfully. Contact HH if you need to change groups.</p></>:choices.length===0?<p>No available cohort choices. An approved learner account is required.</p>:<><p>Choose one Breaking Barriers cohort. Your class will appear in the instructor’s roster immediately. Learning access still requires valid payment.</p><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,235px),1fr))',gap:12}}>{choices.map(c=><article key={c.class_id} style={{border:'1px solid #383838',padding:16,minWidth:0}}><h3 style={{fontSize:17,marginTop:0}}>{c.title}</h3><p>{c.instructor_name}</p><p>{c.preferred_window??'Schedule to be confirmed'}</p><p>{c.remaining>0?c.remaining+' / '+c.capacity+' seats available':'Full'}</p><form action={chooseClass}><input type="hidden" name="classId" value={c.class_id}/><button type="submit" className="btn primary" disabled={c.remaining<=0}>{c.remaining>0?'JOIN CLASS':'CLASS FULL'}</button></form></article>)}</div></>}</section>}
+      {(admin||role==='tutor')&&<section className="portal-card wide" style={{padding:20,marginBottom:20}} id="assigned-students"><h2 style={{fontSize:24}}>Class assignments</h2>{rosterResponse.error?<p role="alert">Assignments unavailable.</p>:assignedRows.length===0?<p>No students assigned to your visible classes yet.</p>:<>{classes.map(c=>{const learners=assignedRows.filter(r=>r.class_id===c.id);return <details key={c.id} style={{borderBottom:'1px solid #383838',padding:'10px 0'}}><summary><strong>{c.title}</strong> · {learners.length} assigned</summary>{learners.length?<ul className="learning-sessions">{learners.map(r=><li key={r.student_id}><strong>{r.display_name||'Learner'}</strong><span>{r.assignment_type}</span></li>)}</ul>:<p>No assignments.</p>}</details>;})}<p style={{fontSize:12,color:'#aaa'}}>Cohort placement is not confirmation of payment. Up to 500 assigned learner records.</p></>}</section>}
       {tab==='calendar'&&<ClassCalendar base={base} period={period} sessions={calendarSessions} selectedValue={query.day} error={!!(calendarResponse.error||calendarClasses.error)} limited={(calendarResponse.data?.length??0)>250} page={page} manage={manage} now={now}/>}
       {tab==='classes'&&admin&&!error&&(sessionsResponse.data?.length??0)<=250&&classes.some(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id&&!s.cancelled_at))&&<section className="portal-card"><h2>Unscheduled cohorts</h2><p>These classes have no dated sessions yet. Schedule a session to display its label inside the calendar date.</p><ul className="learning-sessions">{classes.filter(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id&&!s.cancelled_at)).map(c=><li key={c.id}><strong>{c.title}</strong><span>{c.preferred_window??'Time to confirm'}</span></li>)}</ul></section>}
       {(!admin||tab==='classes')&&(error ? <section role="alert" className="portal-card"><h2>Schedule unavailable.</h2><p>Unable to retrieve the database records. <Link href={base}>Try again</Link>.</p></section> : <>
