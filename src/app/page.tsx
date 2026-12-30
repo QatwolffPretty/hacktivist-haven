@@ -10,6 +10,8 @@ import { calendarPeriod } from '@/lib/learning/calendar';
 import { getPublicSchedule } from '@/lib/learning/public-schedule';
 import { previewsEnabled } from '@/lib/preview';
 import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { startGuestCheckout } from '@/lib/billing/stripe-live';
 
 async function beginGuestPayment(form:FormData){
@@ -66,6 +68,14 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
  const selectedRequest=period.view==='month'&&period.anchor.slice(0,7)===currentMonth.anchor.slice(0,7)?currentRequest:period.view==='month'&&period.anchor.slice(0,7)===nextMonth.anchor.slice(0,7)?nextRequest:getPublicSchedule(period);
  const [schedule,currentSchedule,nextSchedule]=await Promise.all([selectedRequest,currentRequest,nextRequest]);
  const upcomingSessions=Array.from(new Map([...currentSchedule.sessions,...nextSchedule.sessions].map(s=>[s.id,s] as const)).values()).filter(s=>+new Date(s.ends_at)>period.now).sort((a,b)=>+new Date(a.starts_at)-+new Date(b.starts_at));
+ const instructorNames = new Map<string,string>();
+ if (upcomingSessions.length) {
+   try {
+     const client = await createClient() as unknown as SupabaseClient;
+     const results = await Promise.all([currentMonth,nextMonth].map(p=>client.rpc('public_class_instructors',{p_start:p.startInstant,p_end:p.endInstant})));
+     for (const result of results) if (!result.error && Array.isArray(result.data)) for (const row of result.data as {session_id:string;instructor_name:string|null}[]) if (row.instructor_name) instructorNames.set(row.session_id,row.instructor_name);
+   } catch { /* Keep the public schedule available when names cannot be loaded. */ }
+ }
  const monthLabel=new Intl.DateTimeFormat('en-MY',{month:'long',year:'numeric',timeZone:'UTC'});
  const upcomingLabel=monthLabel.format(new Date(currentMonth.anchor+'T00:00:00Z'))+' – '+monthLabel.format(new Date(nextMonth.anchor+'T00:00:00Z'));
  const displayTime=new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'});
@@ -112,7 +122,7 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
  <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12,marginBottom:24}}><span className="eyebrow" style={{margin:0,overflowWrap:'anywhere'}}>{s.programme}</span><span style={{border:'1px solid '+colour,color:colour,font:'10px var(--mono)',padding:'5px 7px',whiteSpace:'nowrap'}}>{status}</span></div>
  <h3 style={{fontSize:'clamp(1.15rem,2vw,1.6rem)',lineHeight:1.35,textTransform:'uppercase',margin:'0 0 22px'}}>{s.title}</h3>
  <dl style={{display:'grid',margin:'auto 0 20px',font:'11px var(--mono)',gap:0}}>
- {[[ 'DATE / TIME',displayTime.format(new Date(s.starts_at))+' MYT' ],['ENDS',displayTime.format(new Date(s.ends_at))+' MYT'],['SEATS',seats===null?'Enquire for availability':seats===0?'Fully allocated':seats+' available']].map(([label,value])=><div key={label} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'12px 0',borderTop:'1px solid var(--line)'}}><dt style={{color:'#9a9a9a'}}>{label}</dt><dd style={{margin:0,textAlign:'right',overflowWrap:'anywhere'}}>{value}</dd></div>)}</dl>
+ {[['INSTRUCTOR',instructorNames.get(s.id)||'To be confirmed'],[ 'DATE / TIME',displayTime.format(new Date(s.starts_at))+' MYT' ],['ENDS',displayTime.format(new Date(s.ends_at))+' MYT'],['SEATS',seats===null?'Enquire for availability':seats===0?'Fully allocated':seats+' available']].map(([label,value])=><div key={label} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'12px 0',borderTop:'1px solid var(--line)'}}><dt style={{color:'#9a9a9a'}}>{label}</dt><dd style={{margin:0,textAlign:'right',overflowWrap:'anywhere'}}>{value}</dd></div>)}</dl>
  {bookable&&monthly!=null&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,background:'#1b1011',borderLeft:'2px solid var(--red)',padding:'15px 12px',marginBottom:12,font:'11px var(--mono)'}}><span>MONTHLY PROGRAMME</span><strong>{priceLabel(monthly)} / MONTH</strong></div>}
  {bookable?<PayButton programme={slug} kind="MONTHLY" session={s.id} label="ENROL / PAY →" full/>:<span style={{font:'11px var(--mono)',color:'#a0a0a0'}}>Not available for online booking</span>}
  </article>})}</div>{(currentSchedule.limited||nextSchedule.limited)&&<p className="data-note">Some sessions exceed the public listing limit. Use the calendar week view to find additional sessions.</p>}</div>}<p className="data-note">{upcomingSessions.length?'Published sessions · Malaysia time (MYT). Pay for the programme, then register for class placement.':'No published upcoming sessions for this month or next month.'}</p><a className="btn secondary" href={enquiry('Upcoming classes enquiry')}>ENQUIRE ABOUT CLASSES →</a></>:<div className="sessions-empty"><span className="eyebrow">TRAINING SCHEDULE</span><h3>{schedule.mode==='disabled'?'Class listings are not available yet.':'Class schedule is temporarily unavailable.'}</h3><p>Contact Hacktivist Haven to enquire about the next live session.</p><a className="btn secondary" href={enquiry('Upcoming classes enquiry')}>ENQUIRE ABOUT CLASSES →</a></div>}</div></section>
