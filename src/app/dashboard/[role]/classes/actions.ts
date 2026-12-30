@@ -8,6 +8,7 @@ import { onboardingEnabled } from '@/lib/onboarding/config';
 import { classManagementEnabled, learningEnabled } from '@/lib/learning/config';
 import { capacityValue, malaysiaDateTime, programmeValue, titleValue } from '@/lib/learning/policy';
 import { validDay } from '@/lib/learning/calendar';
+import { publicScheduleEnabled } from '@/lib/learning/public-schedule';
 import { createClient } from '@/lib/supabase/server';
 
 async function requireAdmin(form: FormData) {
@@ -185,7 +186,7 @@ export async function placeClassLearner(form:FormData) {
 
 export async function publishSession(form:FormData) {
   const path=await requireManagement(form);
-  if(process.env.HH_ENABLE_PUBLIC_SCHEDULE!=='true')notFound();
+  if(!publicScheduleEnabled())notFound();
   const id=parseUuid(form.get('sessionId')),title=titleValue(form.get('publicTitle'));
   const action=form.get('publication');
   if(!id||!title||!['publish','unpublish'].includes(String(action)))returnTo(path,form,'invalid');
