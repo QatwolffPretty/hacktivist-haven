@@ -1496,9 +1496,9 @@ export type Database = {
         Relationships: []
       }
       classes: {
-        Row: { revision:number; id: string; programme_slug: string; title: string; instructor_id: string | null; capacity: number | null; cohort_code: string | null; preferred_window: string | null; assigned_by: string | null; assigned_at: string | null; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
-        Insert: { id?: string; programme_slug: string; title: string; instructor_id?: string | null; capacity?: number | null; cohort_code?: string | null; preferred_window?: string | null; assigned_by?: string | null; assigned_at?: string | null; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
-        Update: { id?: string; programme_slug?: string; title?: string; instructor_id?: string; capacity?: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
+        Row: { revision:number; id: string; programme_slug: string; title: string; instructor_id: string | null; trainer_assistant_id: string | null; capacity: number | null; cohort_code: string | null; preferred_window: string | null; assigned_by: string | null; assigned_at: string | null; manual_enrolment_allowed: boolean; created_by: string; created_at: string }
+        Insert: { id?: string; programme_slug: string; title: string; instructor_id?: string | null; trainer_assistant_id?: string | null; capacity?: number | null; cohort_code?: string | null; preferred_window?: string | null; assigned_by?: string | null; assigned_at?: string | null; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
+        Update: { id?: string; programme_slug?: string; title?: string; instructor_id?: string; trainer_assistant_id?: string | null; capacity?: number; manual_enrolment_allowed?: boolean; created_by?: string; created_at?: string }
         ComputedFields: never
         Relationships: [
           { foreignKeyName: "classes_programme_slug_fkey"; columns: ["programme_slug"]; isOneToOne: false; referencedRelation: "programmes"; referencedColumns: ["slug"] },
@@ -1965,6 +1965,8 @@ export type Database = {
         }[]
       }
 
+      create_class_and_session: {Args:{p_title:string;p_programme:string;p_instructor:string;p_assistant:string|null;p_capacity:number;p_manual:boolean;p_session_title:string;p_start:string;p_end:string};Returns:string}
+      set_class_assistant: {Args:{p_class:string;p_expected:number;p_assistant:string|null;p_reason:string};Returns:boolean}
       edit_class: {Args:{p_class:string;p_expected:number;p_title:string;p_window:string|null;p_tutor:string|null;p_capacity:number|null;p_reason:string};Returns:boolean}
       edit_session: {Args:{p_session:string;p_expected:number;p_title:string|null;p_start:string|null;p_end:string|null;p_cancel:boolean;p_reason:string};Returns:boolean}
       qa_prepare_qr: {Args:{p_payee:string;p_mime:string};Returns:string}
