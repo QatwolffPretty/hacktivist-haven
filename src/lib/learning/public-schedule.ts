@@ -1,9 +1,9 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
-import { databaseEnvironmentAllowed } from '@/lib/release/policy';
+import { databaseEnvironmentAllowed, productionCoreAllowed } from '@/lib/release/policy';
 import { calendarPeriod } from './calendar';
 export function publicScheduleEnabled() {
-  return process.env.HH_ENABLE_PUBLIC_SCHEDULE === 'true' && databaseEnvironmentAllowed(process.env);
+  return databaseEnvironmentAllowed(process.env) && (process.env.HH_ENABLE_PUBLIC_SCHEDULE === 'true' || (productionCoreAllowed(process.env) && process.env.HH_ENABLE_PUBLIC_SCHEDULE !== 'false'));
 }
 export async function getPublicSchedule(period: ReturnType<typeof calendarPeriod>) {
   if (!publicScheduleEnabled()) return { mode:'disabled' as const, sessions:[], limited:false };
