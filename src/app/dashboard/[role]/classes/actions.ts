@@ -75,12 +75,15 @@ export async function createSession(form: FormData) {
   const classId = parseUuid(form.get('classId'));
   const start = malaysiaDateTime(form.get('start'));
   const end = malaysiaDateTime(form.get('end'));
-  if (!title || !classId || !start || !end || end <= start) redirect(path + '?notice=invalid');
+  const rawInstructor=form.get('lessonInstructor'), rawAssistant=form.get('lessonAssistant');
+  const instructor=parseUuid(rawInstructor), assistant=rawAssistant===''?null:parseUuid(rawAssistant);
+  if (!title || !classId || !start || !end || end <= start || (rawInstructor!==null&&(!instructor||(rawAssistant!==''&&!assistant)||instructor===assistant))) redirect(path + '?notice=invalid');
   let saved = false;
   try {
     const client = await createClient();
     const { error } = await client.from('sessions').insert({
       title, class_id: classId, starts_at: start, ends_at: end,
+      ...(instructor?{lesson_instructor_id:instructor,lesson_assistant_id:assistant}:{}),
     });
     saved = !error;
   } catch { /* Generic error. */ }
@@ -197,4 +200,11 @@ export async function publishSession(form:FormData) {
     if (!error&&data) notice=action==='publish'?'session-published':'session-unpublished';
   } catch {}
   returnTo(path,form,notice);
+}
+
+export async function editLessonStaff(form:FormData) {
+ const path=await requireManagement(form); const id=parseUuid(form.get('sessionId')), expected=revisionValue(form.get('revision')), instructor=parseUuid(form.get('lessonInstructor')), raw=form.get('lessonAssistant'), assistant=raw===''?null:parseUuid(raw), reason=changeReason(form.get('reason'));
+ if(!id||expected===null||!instructor||(raw!==''&&!assistant)||instructor===assistant||!reason)returnTo(path,form,'invalid');
+ let notice='failed'; try { const client=await createClient(); const {data,error}=await (client as any).rpc('edit_lesson_staff',{p_session:id,p_expected:expected,p_instructor:instructor,p_assistant:assistant,p_reason:reason}); if(!error)notice=data?'lesson-staff-saved':'conflict'; }catch{}
+ returnTo(path,form,notice);
 }
