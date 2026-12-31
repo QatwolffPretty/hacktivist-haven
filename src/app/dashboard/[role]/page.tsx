@@ -1,3 +1,4 @@
+import { adminFinanceDocuments, financeTotals } from './stripe/finance-records';
 import { stripeWebhookEnabled } from '@/lib/billing/stripe-live';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -79,6 +80,14 @@ async function InstructorOverview({ accountId }: { accountId:string }) {
   </section>;
 }
 
+async function MonthlySales(){
+ try{
+  const data=financeTotals(await adminFinanceDocuments());
+  const money=(sen:number)=>new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'}).format(sen/100);
+  const monthLabel=new Intl.DateTimeFormat('en-MY',{year:'numeric',month:'long',timeZone:'Asia/Kuala_Lumpur'}).format(new Date());
+  return <section className="portal-card wide" aria-label="Monthly sales" style={{marginBottom:20}}><p className="eyebrow">FINANCE / {monthLabel.toUpperCase()} (MYT)</p><h2>Total sales this month</h2><strong style={{fontSize:'clamp(2rem,5vw,3.6rem)',color:'#83c79e'}}>{money(data.total)}</strong><p>{data.count} dated paid transactions · gross recorded receipts, before Stripe fees</p><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:12}}>{[['Stripe',money(data.stripe)],['Manual transfers',money(data.manual)],['Recorded for this billing month',money(data.billingMonth)],['Manual payments without dates',money(data.undated)]].map(([label,value])=><div key={label} style={{border:'1px solid #333',padding:14,minWidth:0}}><small>{label}</small><div style={{fontSize:20,fontWeight:700,marginTop:8}}>{value}</div></div>)}</div>{data.undatedCount>0&&<p style={{fontSize:13,color:'#aaa'}}>{data.undatedCount} recorded payments have no receipt date. They are excluded from monthly cash sales and still appear in Invoice &amp; Receipt. Billing-month totals are separate from cash received this month.</p>}<Link className="btn secondary" href="/dashboard/super-admin/stripe?view=documents">VIEW INVOICES &amp; RECEIPTS</Link></section>;
+ }catch{return <section className="portal-card wide"><h2>Total sales this month</h2><p role="alert">Finance records unavailable. No incomplete total is displayed.</p></section>;}
+}
 export default async function DashboardRole({
   params,
   searchParams,
@@ -243,6 +252,7 @@ export default async function DashboardRole({
                 Signed in to your authorised HH workspace.
               </p>
 
+              {role==='SUPER_ADMIN'&&<MonthlySales/>}
               <section className="hh-profile" aria-labelledby="hh-profile-name">
                 <div className="hh-profile-identity">
                   <div className="hh-profile-header">
@@ -294,7 +304,7 @@ export default async function DashboardRole({
 
                 <p>
                   Your profile and roles are read from the
-                  database. {billingEnabled()&&billingRoute(route)?'QA billing and membership history are available.':'Billing is not yet available.'} {learningEnabled() ? 'The learning schedule is enabled for review.' : 'Learning modules remain disabled.'}{' '}
+                  database. {billingEnabled()&&billingRoute(route)?'QA billing and membership history are available.':stripeWebhookEnabled()&&billingRoute(route)?'Live Stripe payments and records are available.':'Billing is not yet available.'} {learningEnabled() ? 'The learning schedule is enabled for review.' : 'Learning modules remain disabled.'}{' '}
 
                   {management
                     ? 'Pricing, accounts and price audit are available for review.'
