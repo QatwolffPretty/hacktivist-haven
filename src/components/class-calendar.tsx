@@ -21,8 +21,9 @@ function CalendarExport({session,publicView}:{session:CalendarSession;publicView
   const description='Hacktivist Haven | '+session.programme;
   const apple='/api/calendar?'+new URLSearchParams({id:session.id,visibility:publicView?'public':'private',date:session.starts_at.slice(0,10)}).toString();
   const google='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:title,dates:start+'/'+end,details:description,ctz:'Asia/Kuala_Lumpur'}).toString();
-  const iconStyle={display:'inline-grid',placeItems:'center',width:44,height:44,border:'1px solid #4a4a4a',background:'#101010'} as const;
-  return <div role="group" aria-label="Add to calendar" style={{display:'flex',gap:8,alignItems:'center'}}>
+  const iconStyle={display:'inline-grid',placeItems:'center',width:44,height:44,flexShrink:0,border:'1px solid #4a4a4a',background:'#101010'} as const;
+  return <div role="group" aria-label="Session links" style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
+    <a href="https://discord.gg/HXyzhsXmv" target="_blank" rel="noopener noreferrer" aria-label="Join Hacktivist Haven Discord server" title="Join Discord server" style={iconStyle}><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24"><path fill="#5865F2" d="M19.7 5.1a18 18 0 0 0-4.4-1.4l-.6 1.2a16 16 0 0 0-5.4 0l-.6-1.2a18 18 0 0 0-4.4 1.4C1.5 9.3.6 13.5 1 17.7a18 18 0 0 0 5.4 2.7l1.2-1.9a12 12 0 0 1-1.8-.9l.4-.3a13.4 13.4 0 0 0 11.6 0l.4.3a12 12 0 0 1-1.8.9l1.2 1.9a18 18 0 0 0 5.4-2.7c.5-4.8-.9-9-3.3-12.6ZM8.2 15.6c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm7.6 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z"/></svg></a>
     <a href={apple} aria-label="Add to Apple Calendar" title="Add to Apple Calendar" style={iconStyle}><svg aria-hidden="true" width="26" height="26" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#fff"/><path d="M1 7a6 6 0 0 1 6-6h14a6 6 0 0 1 6 6v3H1Z" fill="#f03d43"/><text x="14" y="22" textAnchor="middle" fontSize="13" fontWeight="600" fill="#202124" fontFamily="Arial,sans-serif">31</text></svg></a>
     <a href={google} target="_blank" rel="noopener noreferrer" aria-label="Add to Google Calendar" title="Add to Google Calendar" style={iconStyle}><svg aria-hidden="true" width="26" height="26" viewBox="0 0 28 28"><path d="M3 1h22v8H9v16H1V3a2 2 0 0 1 2-2Z" fill="#4285f4"/><path d="M25 1h2v17l-8 8V9h6Z" fill="#34a853"/><path d="M1 19h18v8H3a2 2 0 0 1-2-2Z" fill="#fbbc04"/><path d="M19 19h8l-8 8Z" fill="#ea4335"/><rect x="8" y="8" width="13" height="13" fill="#fff"/><text x="14.5" y="18" textAnchor="middle" fontSize="10" fontWeight="600" fill="#4285f4" fontFamily="Arial,sans-serif">31</text></svg></a>
   </div>;
@@ -69,3 +70,4 @@ export function ClassCalendar({base,period,sessions,selectedValue,error,limited,
     </>}
   </section>;
 }
+
