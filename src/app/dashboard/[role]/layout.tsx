@@ -42,6 +42,9 @@ export default async function DashboardLayout({children, params}: {
   const reports = workspaceEnabled && ['super-admin','admin'].includes(route);
   const groups = [
     { label:'Finance', items:[
+      route==='tutor' && {href:base+'/payroll',label:'My Salary'},
+      route==='tutor' && {href:base+'/payroll?view=history',label:'Payment History'},
+      route==='tutor' && {href:base+'/payroll?view=statement',label:'Salary Statements'},
       management && {href:base+'?section=pricing',label:'Pricing'},
       management && {href:base+'?section=audit',label:'Price audit'},
       stripe && {href:base+'/stripe',label:'Stripe payments'},
