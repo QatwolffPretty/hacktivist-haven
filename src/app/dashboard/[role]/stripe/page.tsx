@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import {createClient as createServiceClient} from '@supabase/supabase-js';
 import {PrintDocument} from './print-document';
@@ -60,16 +61,91 @@ function DocumentPage({rows,doc,kind,studentName,email,admin=false,filter=''}:{r
  const base=admin?'/dashboard/super-admin/stripe':'/dashboard/student/stripe';
  const visible=filter?rows.filter(r=>[r.studentName,r.email,r.programme,r.month,r.id].some(v=>v?.toLowerCase().includes(filter.toLowerCase()))):rows;
  return <main className="portal-main grid-bg" style={{maxWidth:1120,margin:'auto',minWidth:0}}>
- {row?<><div className="hh-document-controls actions"><Link className="btn secondary" href={base+"?view=documents"}>BACK TO DOCUMENTS</Link><PrintDocument/></div><article className="hh-finance-document" style={{background:'#fff',color:'#161616',padding:'clamp(20px,5vw,50px)',marginTop:20,maxWidth:850,borderTop:'6px solid #bd2929'}}>
- <div style={{display:'flex',justifyContent:'space-between',gap:20,flexWrap:'wrap'}}><div><strong style={{fontSize:22}}>HACKTIVIST HAVEN</strong><p style={{color:'#555',margin:'6px 0'}}>A Nexaris.my managed division</p><p style={{color:'#555'}}>hacktivisthaven.tech</p></div><div><h1 style={{fontSize:32,margin:'0 0 8px',color:'#161616'}}>{type==='invoice'?'PAID INVOICE':'PAYMENT RECEIPT'}</h1><strong style={{color:'#20754a'}}>PAID</strong></div></div>
- <hr style={{border:0,borderTop:'1px solid #ccc',margin:'24px 0'}}/>
- <p style={{color:'#222',overflowWrap:'anywhere'}}><strong>Document no.</strong> {documentNumber(row,type)}</p>
- <p style={{color:'#222'}}><strong>Payment date</strong> {docDate(row.paid)}</p>
- <p style={{color:'#222',overflowWrap:'anywhere'}}><strong>Bill to</strong> {row.studentName||studentName||row.email||email}<br/>{row.email||email}</p>
- <table style={{width:'100%',borderCollapse:'collapse',marginTop:24,color:'#161616'}}><thead><tr style={{background:'#eee'}}><th style={{padding:12,textAlign:'left'}}>Description</th><th style={{padding:12,textAlign:'right'}}>Amount (MYR)</th></tr></thead><tbody><tr><td style={{padding:12,borderBottom:'1px solid #ccc'}}>{row.programme}<br/>{docMonth(row.month)}</td><td style={{padding:12,borderBottom:'1px solid #ccc',textAlign:'right'}}>{docMoney(row.amount)}</td></tr></tbody></table>
- <div style={{marginTop:24,textAlign:'right',fontSize:18}}><p style={{color:'#161616'}}>Total paid <strong>{docMoney(row.amount)}</strong></p>{type==='invoice'&&<p style={{color:'#161616'}}>Balance due <strong>RM0.00</strong></p>}</div>
- <p style={{color:'#333'}}><strong>Payment method:</strong> {row.method}</p><p style={{color:'#555',fontSize:12,overflowWrap:'anywhere'}}>Related {type==='invoice'?'receipt':'invoice'}: {documentNumber(row,type==='invoice'?'receipt':'invoice')}</p><p style={{color:'#555',fontSize:12}}>Generated from the recorded payment. This document is a payment acknowledgement from Hacktivist Haven, not a tax invoice.</p>
- </article><style>{'@media print { body,html { background:#fff!important; color:#000!important; } body * { visibility:hidden!important; } .hh-finance-document,.hh-finance-document * { visibility:visible!important; } .hh-finance-document { position:absolute!important; inset:0!important; margin:0!important; width:100%!important; max-width:none!important; box-sizing:border-box!important; border-top:4px solid #bd2929!important; } .hh-document-controls { display:none!important; } }'}</style></>:<>
+ {row?<><div className="hh-document-controls actions"><Link className="btn secondary" href={base+"?view=documents"}>BACK TO DOCUMENTS</Link><PrintDocument/></div><article className="hh-finance-document" aria-label={type==='invoice'?'Paid invoice':'Payment receipt'}>
+   <div className="hh-doc-header">
+     <div className="hh-doc-brand">
+       <Image src="/brand/hh.png" alt="Hacktivist Haven logo" width={68} height={64} unoptimized priority />
+       <div><strong>HACKTIVIST HAVEN</strong><span>A Nexaris.my managed division</span><span>hacktivisthaven.tech</span></div>
+     </div>
+     <div className="hh-doc-title"><h1>{type==='invoice'?'PAID INVOICE':'PAYMENT RECEIPT'}</h1><span className="hh-doc-paid">PAID</span></div>
+   </div>
+   <div className="hh-doc-details">
+     <section className="hh-doc-recipient">
+       <h2>{type==='invoice'?'Bill to':'Received from'}</h2>
+       <strong>{row.studentName||studentName||row.email||email||'Not recorded'}</strong>
+       {(row.email||email)&&<p>{row.email||email}</p>}
+     </section>
+     <dl className="hh-doc-meta">
+       <div><dt>{type==='invoice'?'Invoice number':'Receipt number'}</dt><dd className="hh-doc-reference">{documentNumber(row,type)}</dd></div>
+       <div><dt>Payment recorded</dt><dd>{docDate(row.paid)}</dd></div>
+       <div><dt>Billing period</dt><dd>{docMonth(row.month)}</dd></div>
+       <div><dt>Payment method</dt><dd>{row.method}</dd></div>
+     </dl>
+   </div>
+   <table className="hh-doc-items">
+     <thead><tr><th scope="col">Description</th><th scope="col">Amount (MYR)</th></tr></thead>
+     <tbody><tr><td><strong>{row.programme}</strong><span>{docMonth(row.month)}</span></td><td>{docMoney(row.amount)}</td></tr></tbody>
+   </table>
+   <div className="hh-doc-totals">
+     <div className="hh-doc-amount"><span>{type==='invoice'?'Total paid':'Amount received'}</span><strong>{docMoney(row.amount)}</strong></div>
+     {type==='invoice'&&<div className="hh-doc-balance"><span>Balance due</span><strong>RM0.00</strong></div>}
+   </div>
+   <div className="hh-doc-footer">
+     <p className="hh-doc-crossref"><strong>Related {type==='invoice'?'receipt':'invoice'}</strong><span>{documentNumber(row,type==='invoice'?'receipt':'invoice')}</span></p>
+     <p>Generated from the recorded payment. This document is a payment acknowledgement from Hacktivist Haven, not a tax invoice.{row.id.startsWith('transfer-')?' For roster-based transfers, the recorded date is the application form submission date.':''}</p>
+     <div className="hh-doc-footer-brand"><strong>HACKTIVIST HAVEN</strong><span>hacktivisthaven.tech</span></div>
+   </div>
+ </article><style>{`
+ .hh-document-controls{max-width:850px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px}
+ .hh-finance-document{--doc-red:#a90d20;--doc-ink:#1c242c;--doc-muted:#53606b;--doc-line:#dce1e5;box-sizing:border-box;width:100%;max-width:850px;margin:20px auto 0;padding:clamp(20px,4.5vw,46px);border:1px solid #dce1e5;border-top:5px solid var(--doc-red);background:#fff;color:var(--doc-ink);font:14px/1.5 Arial,Helvetica,sans-serif;box-shadow:0 14px 40px #0003;print-color-adjust:exact;-webkit-print-color-adjust:exact;overflow-wrap:anywhere}
+ .hh-finance-document *{box-sizing:border-box}
+ .hh-finance-document strong,.hh-finance-document h1,.hh-finance-document h2{color:var(--doc-ink)}
+ .hh-finance-document p{color:var(--doc-muted);font:inherit;margin:0}
+ .hh-doc-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:26px;border-bottom:1px solid var(--doc-line)}
+ .hh-doc-brand{display:flex;align-items:center;gap:12px;min-width:0}
+ .hh-doc-brand img{width:64px;height:64px;object-fit:contain;flex:none}
+ .hh-doc-brand strong{display:block;font-size:17px;line-height:1.25;font-weight:800;letter-spacing:.025em}
+ .hh-doc-brand span{display:block;color:var(--doc-muted);font-size:11px;line-height:1.5;margin-top:3px}
+ .hh-doc-title{text-align:right;flex:none;margin-left:auto}
+ .hh-finance-document .hh-doc-title h1{font-size:clamp(20px,3vw,29px);font-weight:800;line-height:1.13;letter-spacing:-.035em;margin:0 0 12px}
+ .hh-doc-paid{display:inline-block;background:#e9f5ed;color:#17613b;border:1px solid #b9d8c6;border-radius:3px;font-size:10px;font-weight:800;letter-spacing:.12em;padding:5px 11px}
+ .hh-doc-details{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;margin:27px 0 32px}
+ .hh-finance-document .hh-doc-recipient h2,.hh-doc-meta dt{font:700 10px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--doc-muted);margin:0 0 5px}
+ .hh-doc-recipient strong{display:block;font-size:17px;line-height:1.4;margin-bottom:5px}
+ .hh-doc-recipient p{font-size:12px;overflow-wrap:anywhere}
+ .hh-doc-meta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 18px;margin:0;padding:0}
+ .hh-doc-meta div:first-child{grid-column:1/-1}
+ .hh-doc-meta dd{margin:0;font-weight:600;font-size:12px;line-height:1.45}
+ .hh-doc-meta .hh-doc-reference{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10.5px;overflow-wrap:anywhere}
+ .hh-doc-items{width:100%;table-layout:fixed;border-collapse:collapse;margin:0;font:inherit}
+ .hh-doc-items th{background:#eff1f3;color:var(--doc-ink);font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:13px 15px;text-align:left;border-top:2px solid var(--doc-red)}
+ .hh-doc-items th:last-child,.hh-doc-items td:last-child{text-align:right;width:29%;white-space:normal}
+ .hh-doc-items td{color:var(--doc-ink);padding:17px 15px;border-bottom:1px solid var(--doc-line);vertical-align:top;font-size:13px}
+ .hh-doc-items td strong{display:block;font-weight:650;font-size:14px;line-height:1.45}
+ .hh-doc-items td span{display:block;font-size:12px;color:var(--doc-muted);margin-top:5px}
+ .hh-doc-items td:last-child{font-weight:700;font-variant-numeric:tabular-nums}
+ .hh-doc-totals{width:min(100%,330px);margin:23px 0 32px auto;break-inside:avoid}
+ .hh-doc-amount,.hh-doc-balance{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px}
+ .hh-doc-amount{background:#f6eff0;border-left:3px solid var(--doc-red);font-size:13px;font-weight:700}
+ .hh-doc-amount strong{color:var(--doc-red);font-size:clamp(17px,3vw,23px);font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .hh-doc-balance{border-bottom:1px solid var(--doc-line);font-size:12px}
+ .hh-doc-footer{border-top:1px solid var(--doc-line);padding-top:18px;break-inside:avoid}
+ .hh-finance-document .hh-doc-crossref{font-size:11px;margin-bottom:9px}
+ .hh-doc-crossref strong{display:block;margin-bottom:3px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--doc-muted)}
+ .hh-doc-crossref span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;overflow-wrap:anywhere}
+ .hh-doc-footer p{font-size:11px;line-height:1.55}
+ .hh-doc-footer-brand{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;color:var(--doc-muted);font-size:10px;margin-top:18px}
+ .hh-doc-footer-brand strong{font-size:10px;letter-spacing:.055em}
+ @media(max-width:640px){.hh-doc-header{flex-wrap:wrap;gap:18px}.hh-doc-title{text-align:left;flex:1 1 100%;margin-left:0}.hh-doc-details{grid-template-columns:minmax(0,1fr);gap:19px;margin:22px 0}.hh-doc-brand img{width:53px;height:53px}.hh-doc-items th,.hh-doc-items td{padding:11px 8px}.hh-doc-items th:last-child,.hh-doc-items td:last-child{width:33%}.hh-doc-items th{font-size:9px}.hh-doc-items td{font-size:12px}.hh-doc-items td strong{font-size:13px}}
+ @page{size:A4 portrait;margin:12mm}
+ @media print{
+  html,body{background:#fff!important;color:#1c242c!important;margin:0!important;padding:0!important;height:auto!important;min-height:0!important}
+  body:has(.hh-finance-document)>.skip-link,.hh-dashboard-shell:has(.hh-finance-document)>.portal-top,.hh-dashboard-shell:has(.hh-finance-document) .portal-side,.hh-document-controls{display:none!important}
+  .hh-dashboard-shell:has(.hh-finance-document),.hh-dashboard-shell:has(.hh-finance-document)>.portal-layout,.hh-dashboard-content:has(.hh-finance-document),.portal-main:has(.hh-finance-document){display:block!important;background:#fff!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;width:100%!important;max-width:none!important;overflow:visible!important}
+  .hh-finance-document{width:100%!important;max-width:none!important;margin:0!important;padding:10mm!important;border:0;box-shadow:none!important;border-top:4px solid var(--doc-red)!important;font-size:12px;break-inside:avoid}
+  .hh-doc-header{flex-wrap:nowrap;gap:18px}.hh-doc-title{text-align:right;flex:none;margin-left:auto}.hh-finance-document .hh-doc-title h1{font-size:26px}.hh-doc-details{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;margin:24px 0}.hh-doc-brand img{width:58px;height:58px}.hh-doc-items th:last-child,.hh-doc-items td:last-child{width:29%}.hh-doc-totals{margin-bottom:24px}
+ }
+ `}</style></>:<>
  <p className="eyebrow">FINANCE</p><h1 style={{fontSize:'clamp(2rem,4vw,3.25rem)'}}>Invoice & Receipt</h1><p>View and print documents for verified or HH-recorded payments. Choose Print / Save as PDF to keep a copy.</p>{admin&&<form method="get" action={base} style={{display:'flex',gap:8,flexWrap:'wrap'}}><input type="hidden" name="view" value="documents"/><label>Search student, email, month or programme <input name="q" defaultValue={filter} /></label><button className="btn secondary" type="submit">SEARCH</button>{filter&&<Link href={base+'?view=documents'} className="btn secondary">CLEAR</Link>}</form>}<Panel title="Paid payment history">{visible.length===0?<p>{admin?'No matching payment records.':'No paid records have been linked to your account yet. If you paid manually, contact HH with your receipt and account email.'}</p>:<RecordTable headers={[...(admin?['Student / customer']:[]),'Billing month','Programme','Amount','Paid on','Method','Documents']} rows={visible.map(r=>({id:r.id,cells:[...(admin?[<>{r.studentName||'Not recorded'}<small style={{display:'block',color:'#aaa'}}>{r.email}</small></>]:[]),docMonth(r.month),r.programme,docMoney(r.amount),docDate(r.paid),r.method,<div style={{display:'grid',gap:8}}><Link className="work-link" href={'?view=documents&doc='+r.id+'&kind=invoice'}>Invoice</Link><Link className="work-link" href={'?view=documents&doc='+r.id+'&kind=receipt'}>Receipt</Link></div>]}))}/>}</Panel></>}
  </main>;
 }
@@ -139,3 +215,4 @@ export default async function StripePaymentPage({params,searchParams}:{params:Pr
  <Panel title="One-time payment history">{rows.error?<p role="alert">Payment records unavailable.</p>:!rows.data?.length?<p>No Stripe payment records.</p>:<RecordTable headers={['Billing month','Amount','Status','Paid (MYT)',...(student?[]:['Learner reference']),'Reference']} rows={rows.data.map(r=>({id:r.id,cells:[r.billing_month.slice(0,7),format(r.amount_sen),<Status state={r.state}/>,date(r.paid_at),...(!student?[r.student_id]:[]),r.id]}))}/>}</Panel>
  </main></div>;
 }
+
