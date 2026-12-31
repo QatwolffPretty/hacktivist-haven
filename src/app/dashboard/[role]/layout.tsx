@@ -45,6 +45,7 @@ export default async function DashboardLayout({children, params}: {
       management && {href:base+'?section=pricing',label:'Pricing'},
       management && {href:base+'?section=audit',label:'Price audit'},
       stripe && {href:base+'/stripe',label:'Stripe payments'},
+      stripe && route==='student' && {href:base+'/stripe?view=documents',label:'Invoice & Receipt'},
       route==='super-admin' && {href:base+'/manual-transfer',label:'Manual Transfer'},
       payments && {href:base+'/payments',label:'Payments & invoices'},
       reconciliation && {href:base+'/reconciliation',label:'Recorded payments'},
