@@ -65,7 +65,7 @@ async function InstructorOverview({ accountId }: { accountId:string }) {
         {upcoming?.error ? <p>Schedule unavailable. Please try again.</p> : !lessons.length ? <p>No upcoming assigned lessons.</p> : lessons.map(s => <div key={s.id} style={{borderTop:'1px solid #333',padding:'0.8rem 0'}}>
           <strong>{s.title}</strong><p>{classes.find(c=>c.id===s.class_id)?.title} · {format(s.starts_at)} MYT · {s.lesson_instructor_id===accountId||(!s.lesson_instructor_id&&classes.find(c=>c.id===s.class_id)?.instructor_id===accountId)?'Instructor':'Trainer Assistant'}</p>
         </div>)}
-        <Link className="btn secondary" href="/dashboard/instructor/classes">View schedule</Link>
+        <Link className="btn secondary" href="/dashboard/tutor/classes">View schedule</Link>
       </div>
       <div className="portal-card" style={{minWidth:0,margin:0}}>
         <h2>Assigned students</h2>
