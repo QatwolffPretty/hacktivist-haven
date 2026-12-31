@@ -10,7 +10,7 @@ import { classManagementEnabled, learningEnabled } from '@/lib/learning/config';
 import { learningRoute } from '@/lib/learning/policy';
 import { createClient } from '@/lib/supabase/server';
 import { ClassCalendar } from '@/components/class-calendar';
-import { calendarPeriod, validDay } from '@/lib/learning/calendar';
+import { calendarPeriod, sessionsForDay, validDay } from '@/lib/learning/calendar';
 import { createClassAndSession, createSession, assignCohortTutor, publishSession, setClassAssistant } from './actions';
 import { ClassRosters, EditClassForm, EditSessionForm, managementUrl } from './management';
 import { publicScheduleEnabled } from '@/lib/learning/public-schedule';
@@ -74,7 +74,7 @@ export default async function ClassesPage({ params, searchParams }: {
     .is('cancelled_at',null).lt('starts_at',period.endInstant).gt('ends_at',period.startInstant).order('starts_at').order('id').limit(251);
   const calendarRows=(calendarResponse.data??[]).slice(0,250);
   const calendarIds=[...new Set(calendarRows.map(s=>s.class_id))];
-  const calendarClasses=calendarIds.length?await client.from('classes').select('id,title,programme_slug,cohort_code').in('id',calendarIds):{data:[],error:null};
+  const calendarClasses=calendarIds.length?await client.from('classes').select('id,title,programme_slug,cohort_code,instructor_id,trainer_assistant_id').in('id',calendarIds):{data:[],error:null};
   const calendarNames=new Map((calendarClasses.data??[]).map(c=>[c.id,c]));
   const permittedSessions=calendarRows.flatMap(s=>{const c=calendarNames.get(s.class_id);return c?[{...s,classTitle:c.title,classLabel:c.cohort_code?'Class '+c.cohort_code:c.title,programme:c.programme_slug}]:[];});
   type PreviewSession={id:string;class_id:string;title:string;starts_at:string;ends_at:string;class_title:string;cohort_code:string;programme_slug:string};
@@ -82,6 +82,15 @@ export default async function ClassesPage({ params, searchParams }: {
   const previewRows=(previewResponse.data??[]) as PreviewSession[];
   const permittedIds=new Set(permittedSessions.map(s=>s.id));
   const calendarSessions=[...permittedSessions,...previewRows.filter(s=>!permittedIds.has(s.id)).map(s=>({id:s.id,class_id:s.class_id,title:s.title,starts_at:s.starts_at,ends_at:s.ends_at,classTitle:s.class_title,classLabel:'Class '+s.cohort_code,programme:s.programme_slug}))].sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).slice(0,250);
+  // Private day-agenda details: use the same selected day and RLS-visible sessions as the calendar.
+  const canViewRoster=admin||role==='tutor';
+  const agendaDay=day??(period.days.includes(period.today)?period.today:period.days.find(d=>sessionsForDay(calendarSessions,d).length>0)??period.days[0]);
+  const agendaSessions=canViewRoster&&tab==='calendar'?permittedSessions.filter(s=>sessionsForDay([s],agendaDay).length>0):[];
+  const agendaStaffIds=[...new Set(agendaSessions.flatMap(s=>{const c=calendarNames.get(s.class_id);return [c?.instructor_id,c?.trainer_assistant_id].filter((id):id is string=>typeof id==='string');}))];
+  const agendaStaffResponse=agendaStaffIds.length?await client.from('profiles').select('id,display_name').in('id',agendaStaffIds):{data:[],error:null};
+  const agendaStaff=new Map((agendaStaffResponse.data??[]).map(p=>[p.id,p.display_name]));
+  const attendanceResponse=agendaSessions.length?await client.from('attendance').select('session_id,student_id,status').in('session_id',agendaSessions.map(s=>s.id)).limit(1000):{data:[],error:null};
+  const attendanceByStudent=new Map((attendanceResponse.data??[]).map(a=>[a.session_id+':'+a.student_id,a.status]));
   const classesResponse = await client.from('classes').select('id,title,programme_slug,instructor_id,trainer_assistant_id,capacity,cohort_code,preferred_window,revision').order('created_at', {ascending:false}).order('id').range((page-1)*25, page*25);
   const classes = (classesResponse.data ?? []).slice(0,25);
   const more = (classesResponse.data?.length ?? 0) > 25;
@@ -114,6 +123,20 @@ export default async function ClassesPage({ params, searchParams }: {
       {(admin||role==='tutor')&&<section className="portal-card wide" style={{padding:20,marginBottom:20}} id="assigned-students"><h2 style={{fontSize:24}}>Class assignments</h2>{rosterResponse.error?<p role="alert">Assignments unavailable.</p>:assignedRows.length===0?<p>No students assigned to your visible classes yet.</p>:<>{classes.map(c=>{const learners=assignedRows.filter(r=>r.class_id===c.id);return <details key={c.id} style={{borderBottom:'1px solid #383838',padding:'10px 0'}}><summary><strong>{c.title}</strong> · {learners.length} assigned</summary>{learners.length?<ul className="learning-sessions">{learners.map(r=><li key={r.student_id}><strong>{r.display_name||'Learner'}</strong><span>{r.assignment_type}</span></li>)}</ul>:<p>No assignments.</p>}</details>;})}<p style={{fontSize:12,color:'#aaa'}}>Cohort placement is not confirmation of payment. Up to 500 assigned learner records.</p></>}</section>}
       {role==='student'&&choices.length>0&&<p style={{fontSize:14,color:'#aaa'}}>{selectedChoice?'Calendar includes your selected class schedule.':'Calendar previews available groups before you join. Choose a group above; classes without a scheduled lesson will not appear on dates.'} Dates are for planning; learning access still requires valid payment.</p>}
       {tab==='calendar'&&<ClassCalendar base={base} period={period} sessions={calendarSessions} selectedValue={query.day} error={!!(calendarResponse.error||calendarClasses.error||previewResponse.error)} limited={(calendarResponse.data?.length??0)+previewRows.filter(s=>!permittedIds.has(s.id)).length>250} page={page} manage={manage} now={now}/>}
+      {canViewRoster&&tab==='calendar'&&agendaSessions.length>0&&<section className="portal-card wide" aria-label="Session rosters" style={{padding:20,marginTop:16}}>
+        <h2 style={{fontSize:24}}>Session details &amp; attendance</h2>
+        {agendaSessions.map(s=>{const c=calendarNames.get(s.class_id);const learners=[...new Map(assignedRows.filter(r=>r.class_id===s.class_id).map(r=>[r.student_id,r])).values()].sort((a,b)=>(a.display_name??'').localeCompare(b.display_name??''));
+          const staff=(id:string|null|undefined)=>id?(agendaStaff.get(id)||'Name unavailable'):'Not assigned';
+          return <article key={s.id} style={{border:'1px solid #383838',padding:16,marginTop:12}}>
+            <h3 style={{marginTop:0,fontSize:18}}>{s.title}</h3><p>{s.classTitle} · {displayDate(s.starts_at)}</p>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,200px),1fr))',gap:8}}><p><strong>Instructor</strong><br/>{staff(c?.instructor_id)}</p><p><strong>Trainer Assistant</strong><br/>{staff(c?.trainer_assistant_id)}</p></div>
+            {rosterResponse.error?<p role="alert">Student roster unavailable.</p>:<details><summary><strong>Students expected · {learners.length}{assignedRows.length>=500?'+':''}</strong></summary>
+              {learners.length?<ul className="learning-sessions">{learners.map(r=><li key={r.student_id}><strong>{r.display_name||'Name not set'}</strong><span>{attendanceResponse.error||(attendanceResponse.data?.length??0)>=1000?'Attendance unavailable':attendanceByStudent.get(s.id+':'+r.student_id)||'Not marked'}</span></li>)}</ul>:<p>No students assigned to this class yet.</p>}
+              <p style={{fontSize:12,color:'#aaa'}}>Expected students are based on current class assignments; attendance is confirmed only when marked.{assignedRows.length>=500?' Roster may be incomplete (500-record limit).':''}</p>
+            </details>}
+          </article>;
+        })}
+      </section>}
       {tab==='classes'&&admin&&!error&&(sessionsResponse.data?.length??0)<=250&&classes.some(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id&&!s.cancelled_at))&&<section className="portal-card"><h2>Unscheduled cohorts</h2><p>These classes have no dated sessions yet. Schedule a session to display its label inside the calendar date.</p><ul className="learning-sessions">{classes.filter(c=>c.cohort_code&&!sessions.some(s=>s.class_id===c.id&&!s.cancelled_at)).map(c=><li key={c.id}><strong>{c.title}</strong><span>{c.preferred_window??'Time to confirm'}</span></li>)}</ul></section>}
       {(!admin||tab==='classes')&&(error ? <section role="alert" className="portal-card"><h2>Schedule unavailable.</h2><p>Unable to retrieve the database records. <Link href={base}>Try again</Link>.</p></section> : <>
         {manage&&editClassRow?.data&&<EditClassForm row={editClassRow.data} tutors={options} ctx={ctx}/>}
