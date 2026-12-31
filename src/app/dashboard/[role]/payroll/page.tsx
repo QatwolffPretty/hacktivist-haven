@@ -1,3 +1,5 @@
+import Image from 'next/image';
+import {PrintDocument} from '../stripe/print-document';
 import {notFound,redirect} from 'next/navigation';
 import {readAccount} from '@/lib/auth/account';
 import {hasRoute} from '@/lib/auth/policy';
@@ -29,8 +31,50 @@ async function record(form:FormData){
 }
 const td={padding:'12px 10px',borderBottom:'1px solid #333',verticalAlign:'top'} as const;
 const messages:Record<string,string>={saved:'Payment recorded.',invalid:'Enter the transfer reference and confirm the lesson was delivered and paid.',error:'Payment could not be recorded.',changed:'No payment recorded. The assignment may have changed, the session may not have ended, or payment is already recorded.'};
-export default async function Payroll({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{month?:string;notice?:string;status?:string}>}){
- if((await params).role!=='super-admin')notFound();
+async function MySalary({query}:{query:{month?:string;view?:string}}){
+ const account=await readAccount();
+ if(account.status==='signed-out')redirect('/login');
+ if(account.status!=='active'||!account.account.roles.includes('INSTRUCTOR'))notFound();
+ const db=await createClient(), month=typeof query.month==='string'&&validMonth(query.month)?query.month:currentMonth();
+ const result=await db.rpc('payroll_month',{p_month:month+'-01'});
+ const rows=(result.data??[]).filter(row=>row.staff_id===account.account.id);
+ const view=query.view==='history'?'history':query.view==='statement'?'statement':'overview';
+ const visible=view==='history'?rows.filter(row=>row.status==='PAID'):rows;
+ const total=(status:string)=>rows.filter(r=>r.status===status).reduce((sum,r)=>sum+r.amount_sen,0);
+ const base='/dashboard/tutor/payroll';
+ const monthName=new Intl.DateTimeFormat('en-MY',{month:'long',year:'numeric',timeZone:'Asia/Kuala_Lumpur'}).format(new Date(month+'-01T00:00:00+08:00'));
+ const label=(r:Entry)=>r.duty==='INSTRUCTOR'?'Instructor':'Trainer Assistant';
+ return <main className="portal-main grid-bg" style={{maxWidth:1100,margin:'auto',minWidth:0}}>
+ <style>{`
+  .salary-nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.salary-nav a[aria-current=page]{color:#fff;background:#8d2026}
+  .salary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+  .salary-kpi{padding:16px;min-width:0}.salary-kpi p{font-size:12px;color:#aaa;margin:0 0 8px}.salary-kpi strong{font-size:clamp(18px,2.5vw,27px);font-variant-numeric:tabular-nums}
+  .salary-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;padding:13px 0;border-top:1px solid #333;font-size:14px}
+  .salary-list{display:grid;gap:10px}.salary-item{border:1px solid #333;background:#151515;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,auto);gap:12px}
+  .salary-item h3{font-size:16px;margin:5px 0;overflow-wrap:anywhere}.salary-item p{font-size:12px;color:#aaa;margin:3px 0;overflow-wrap:anywhere}
+  .salary-tag{font-size:11px;border:1px solid currentColor;padding:4px 7px;display:inline-block}.salary-paid{color:#81cea2}.salary-pending{color:#efbc7a}.salary-scheduled{color:#aaa}
+  .salary-amount{text-align:right;white-space:nowrap;display:grid;gap:6px;justify-items:end}
+  .salary-doc-head{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid #333;margin-bottom:16px}.salary-doc-head img{width:42px;height:auto}
+  @media(max-width:500px){.salary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.salary-kpi{padding:12px}.salary-item{padding:12px}.salary-nav .btn{padding:9px;font-size:11px}}
+  @media print{body,.portal,.portal-layout,.hh-dashboard-content,.portal-main,.portal-card,.salary-item{background:white!important;color:#111!important;box-shadow:none!important}.portal-top,.portal-side,.salary-controls,.salary-nav,.salary-footer{display:none!important}.portal-layout{display:block!important}.portal-main{padding:0!important;max-width:none!important}.salary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.salary-item{break-inside:avoid}.salary-item p,.salary-kpi p,.salary-tag{color:#333!important}.salary-doc-head img{print-color-adjust:exact} .salary-kpi,.salary-item{border:1px solid #ddd!important}}
+ `}</style>
+ <p className="eyebrow salary-controls">FINANCE / INSTRUCTOR</p><h1 style={{fontSize:'clamp(2rem,4vw,3rem)'}}>{view==='history'?'Payment history':view==='statement'?'Salary statement':'My salary'}</h1>
+ <div className="salary-nav" aria-label="Salary navigation">{[['overview','My Salary'],['history','Payment History'],['statement','Salary Statement']].map(([v,name])=><a className="btn secondary" aria-current={view===v?'page':undefined} key={v} href={base+'?month='+month+'&view='+v}>{name}</a>)}</div>
+ <form className="salary-controls" method="get" action={base} style={{display:'flex',alignItems:'end',gap:12,flexWrap:'wrap',marginBottom:18}}><input type="hidden" name="view" value={view}/><label style={{display:'grid',gap:6}}>Salary month (MYT)<input name="month" type="month" defaultValue={month} required/></label><button className="btn secondary" type="submit">View month</button></form>
+ {result.error?<p role="alert">Salary records could not be loaded. Please try again.</p>:<>
+ {view==='statement'&&<section className="salary-doc-head"><Image src="/brand/hh.png" width={42} height={39} alt="Hacktivist Haven"/><div><strong>HACKTIVIST HAVEN</strong><p style={{fontSize:13,margin:0}}>Monthly session earnings · {monthName}</p><p style={{fontSize:13,margin:0}}>{account.account.profile.display_name||'Instructor'}</p></div></section>}
+ <div className="salary-grid">{[['Estimated total',total('SCHEDULED')+total('PENDING')+total('PAID')],['Paid',total('PAID')],['Pending payment',total('PENDING')],['Upcoming sessions',total('SCHEDULED')]].map(([title,amount])=><section className="portal-card salary-kpi" key={title}><p>{title}</p><strong>{money(Number(amount))}</strong></section>)}</div>
+ {view!=='history'&&<section className="portal-card wide" style={{padding:18,marginBottom:18}}><h2 style={{fontSize:'1.2rem',margin:'0 0 12px'}}>Monthly earnings breakdown</h2>{['INSTRUCTOR','TRAINER_ASSISTANT'].map(duty=>{const sessions=rows.filter(r=>r.duty===duty);return <div className="salary-line" key={duty}><div>{duty==='INSTRUCTOR'?'Instructor':'Trainer Assistant'}<p style={{fontSize:12,color:'#aaa',margin:3}}>{sessions.length} sessions × {money(duty==='INSTRUCTOR'?4000:2500)}</p></div><strong>{money(sessions.reduce((sum,r)=>sum+r.amount_sen,0))}</strong></div>;})}<p style={{fontSize:12,color:'#aaa',marginBottom:0}}>Scheduled earnings are estimates. Pending payments are not yet confirmed paid.</p></section>}
+ <section className="portal-card wide" style={{padding:18}}><h2 style={{fontSize:'1.2rem',margin:'0 0 12px'}}>{view==='history'?'Paid sessions':'Session statement'}</h2>
+ {visible.length===0?<p>No {view==='history'?'paid':'assigned'} sessions for {monthName}.</p>:<div className="salary-list">{visible.map(r=><article key={r.session_id+'-'+r.duty} className="salary-item"><div><p>{r.class_title}</p><h3>{r.lesson_title}</h3><p>{date(r.starts_at)} MYT</p><p>{label(r)}</p>{r.status==='PAID'&&<><p>Paid: {r.paid_at?date(r.paid_at)+' MYT':'Recorded'}</p>{r.payment_reference&&<p>Reference: {r.payment_reference}</p>}</>}</div><div className="salary-amount"><strong>{money(r.amount_sen)}</strong><span className={'salary-tag salary-'+r.status.toLowerCase()}>{r.status==='PAID'?'Paid':r.status==='PENDING'?'Pending':'Scheduled'}</span></div></article>)}</div>}
+ </section>
+ <div className="salary-footer" style={{display:'flex',flexWrap:'wrap',gap:12,marginTop:18}}>{view==='statement'&&<PrintDocument/>}<a className="btn secondary" href={'mailto:kitten@nexaris.my?subject='+encodeURIComponent('HH salary discrepancy - '+month)}>Report discrepancy</a></div></>}
+ </main>;
+}
+export default async function Payroll({params,searchParams}:{params:Promise<{role:string}>;searchParams:Promise<{month?:string;notice?:string;status?:string;view?:string}>}){
+ const role=(await params).role;
+ if(role==='tutor')return <MySalary query={await searchParams}/>;
+ if(role!=='super-admin')notFound();
  const db=await admin(), query=await searchParams;
  const month=typeof query.month==='string'&&validMonth(query.month)?query.month:currentMonth();
  const result=await db.rpc('payroll_month',{p_month:month+'-01'});
