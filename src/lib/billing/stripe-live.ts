@@ -60,7 +60,8 @@ export async function startRecurringCheckout(studentId:string){
  const expected=await verifyLiveCataloguePrice({...plan,active:true},'auto');
  if(!expected)throw new Error('Catalogue mismatch');
  const order=await rpc('stripe_recurring_reserve',{p_student:studentId,p_amount:expected.amount,p_price:expected.id}) as RecurringReservation;
- const anchor=Math.floor(Date.parse(order.first_month+'T00:00:00Z')/1000);
+ const month=new Date(order.first_month+'T00:00:00Z');
+ const anchor=Math.floor(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()-1,24,0,0,0)/1000);
  const expires=Math.floor(Date.parse(order.created_at)/1000)+3600;
  if(anchor<=expires||expires<=Date.now()/1000+1800&&!order.session_id)throw new Error('Subscription signup window closed');
  const stripe=liveStripe();
