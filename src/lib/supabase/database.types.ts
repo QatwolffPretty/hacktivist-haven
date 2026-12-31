@@ -1507,11 +1507,13 @@ export type Database = {
         ]
       }
       sessions: {
-        Row: { revision:number; cancelled_at:string|null; cancelled_by:string|null; id: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by: string; created_at: string }
-        Insert: { id?: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by?: string; created_at?: string }
-        Update: { id?: string; class_id?: string; title?: string; starts_at?: string; ends_at?: string; created_by?: string; created_at?: string }
+        Row: { lesson_instructor_id:string|null; lesson_assistant_id:string|null; revision:number; cancelled_at:string|null; cancelled_by:string|null; id: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by: string; created_at: string }
+        Insert: { lesson_instructor_id?:string|null; lesson_assistant_id?:string|null; id?: string; class_id: string; title: string; starts_at: string; ends_at: string; created_by?: string; created_at?: string }
+        Update: { lesson_instructor_id?:string|null; lesson_assistant_id?:string|null; id?: string; class_id?: string; title?: string; starts_at?: string; ends_at?: string; created_by?: string; created_at?: string }
         ComputedFields: never
         Relationships: [
+          { foreignKeyName: "sessions_lesson_instructor_id_fkey"; columns: ["lesson_instructor_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] },
+          { foreignKeyName: "sessions_lesson_assistant_id_fkey"; columns: ["lesson_assistant_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] },
           { foreignKeyName: "sessions_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] },
           { foreignKeyName: "sessions_created_by_fkey"; columns: ["created_by"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] }
         ]
