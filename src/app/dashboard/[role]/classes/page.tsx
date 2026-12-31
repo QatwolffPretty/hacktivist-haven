@@ -15,6 +15,7 @@ import { createClassAndSession, createSession, assignCohortTutor, publishSession
 import { ClassRosters, EditClassForm, EditSessionForm, managementUrl } from './management';
 import { publicScheduleEnabled } from '@/lib/learning/public-schedule';
 import { parseUuid } from '@/lib/admin/policy';
+import { ExistingCohortFields, NewCohortFields } from './cohort-fields';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Classes and sessions', robots: { index: false, follow: false } };
@@ -110,8 +111,9 @@ export default async function ClassesPage({ params, searchParams }: {
     ? await client.from('profiles').select('id,display_name').in('id', instructorIds).eq('account_status','ACTIVE').order('display_name')
     : { data:[], error:null };
   const options = instructorResponse.data ?? [];
-  const scheduleOptionsResponse = admin ? await client.from('classes').select('id,title,programme_slug,cohort_code').not('instructor_id','is',null).order('programme_slug').order('cohort_code',{nullsFirst:false}).order('title').limit(1000) : {data:[],error:null};
-  const scheduleOptions = scheduleOptionsResponse.data ?? [];
+  const scheduleOptionsResponse = admin ? await client.from('classes').select('id,title,programme_slug,cohort_code,instructor_id,trainer_assistant_id').order('programme_slug').order('cohort_code',{nullsFirst:false}).order('title').limit(1000) : {data:[],error:null};
+  const allClassOptions = scheduleOptionsResponse.data ?? [];
+  const scheduleOptions = allClassOptions.filter(c=>c.instructor_id).map(c=>({id:c.id,title:c.title,programme_slug:c.programme_slug,cohort_code:c.cohort_code,instructor_name: options.find(p=>p.id===c.instructor_id)?.display_name || 'Name unavailable',assistant_name:c.trainer_assistant_id?(options.find(p=>p.id===c.trainer_assistant_id)?.display_name||'Name unavailable'):'Not assigned'}));
   const error = classesResponse.error || sessionsResponse.error || programsResponse.error || instructorsResponse.error || instructorResponse.error;
   return <div className="portal">
     <header className="portal-top"><Brand/><span className="portal-label">LEARNING / CLASSES</span><Link className="btn secondary" href={'/dashboard/'+role}>BACK TO DASHBOARD</Link></header>
@@ -148,7 +150,7 @@ export default async function ClassesPage({ params, searchParams }: {
           <details open={!!scheduleOptions.length}><summary><strong>Add lesson to existing cohort / class</strong></summary>
             {scheduleOptionsResponse.error ? <p role="alert">Unable to load existing cohorts. Refresh and try again.</p> : !scheduleOptions.length ? <p>Create a class before scheduling a lesson.</p> : <form className="learning-form" action={createSession}>
               <input type="hidden" name="route" value={role}/>
-              <label>Cohort / Class<select name="classId" required defaultValue=""><option value="" disabled>Select existing cohort / class</option>{[...new Set(scheduleOptions.map(c=>c.programme_slug))].map(slug=><optgroup key={slug} label={(programsResponse.data??[]).find(p=>p.slug===slug)?.name??slug}>{scheduleOptions.filter(c=>c.programme_slug===slug).map(c=><option key={c.id} value={c.id}>{c.title}{c.cohort_code?` · Cohort ${c.cohort_code}`:""}</option>)}</optgroup>)}</select></label>
+              <ExistingCohortFields classes={scheduleOptions} programmes={programsResponse.data??[]}/>
               <label>Lesson / week title<input name="title" placeholder="Week 02 — Networking fundamentals" required maxLength={120}/></label>
               <label>Start (MYT)<input name="start" type="datetime-local" required defaultValue={manage&&day?day+'T09:00':undefined}/></label>
               <label>End (MYT)<input name="end" type="datetime-local" required defaultValue={manage&&day?day+'T10:00':undefined}/></label>
@@ -160,10 +162,9 @@ export default async function ClassesPage({ params, searchParams }: {
             {!options.length ? <p>No active instructor accounts yet. Existing draft cohorts are listed below. Instructors must verify and claim their approved role before assignment.</p> :
               <form className="learning-form" action={createClassAndSession}>
                 <input type="hidden" name="route" value={role}/>
-                <label>New class or cohort name<input name="title" required maxLength={120}/></label>
-                <label>Programme<select name="programme" required>{(programsResponse.data ?? []).map(p=><option key={p.slug} value={p.slug}>{p.name}</option>)}</select></label>
-                <label>Instructor<select name="instructor" required><option value="">Select instructor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || p.id}</option>)}</select></label>
-                <label>Trainer Assistant (optional)<select name="assistant"><option value="">No assistant</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || p.id}</option>)}</select></label>
+                <NewCohortFields programmes={programsResponse.data??[]} classes={allClassOptions.map(c=>({title:c.title,programme_slug:c.programme_slug,cohort_code:c.cohort_code}))}/>
+                <label>Instructor<select name="instructor" required><option value="">Select instructor</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || "Name unavailable"}</option>)}</select></label>
+                <label>Trainer Assistant (optional)<select name="assistant"><option value="">No assistant</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name || "Name unavailable"}</option>)}</select></label>
                 {(instructorsResponse.data?.length ?? 0) > 100 && <p>Showing the first 100 instructor assignments.</p>}
                 <label>Capacity<input name="capacity" type="number" min={1} max={500} required/></label>
                 {onboardingEnabled()&&<label><span><input type="checkbox" name="manual" value="yes" style={{width:'auto'}}/> Allow manual unpaid Adult enrolment (no paid entitlement)</span></label>}
