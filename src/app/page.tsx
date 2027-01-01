@@ -27,12 +27,6 @@ function PayButton({programme,kind,label,session,full=false}:{programme:string;k
 }
 const programmeByName:Record<string,string>={'Adult':'adult','IT Student':'student','Kids':'kids','Breaking Barriers: Women in Cybersecurity 2027':'special-breaking-barriers-2027'};
 export const dynamic = 'force-dynamic';
-const principles = [
-  ['WHAT WE DO','Structured technology and cybersecurity education for adults, verified IT students and younger learners. Monthly tracks, trials and selected specialist sessions.'],
-  ['HOW WE TEACH','Live instruction, guided learning, responsible demonstrations and measurable module progress.'],
-  ['WHAT LEARNERS KEEP','A learning history designed to capture completed topics, progress, attendance, payments and eligible completion certificates.'],
-  ['RESPONSIBLE PRACTICE','Security concepts are taught for awareness and defensive capability in controlled, authorised environments.'],
-];
 const processSteps = [
   ['SELECT A TRACK','Choose a monthly programme, a trial session or an eligible one-time adult class.'],
   ['JOIN LIVE','Meet your instructor in a structured session. No passive video-only learning.'],
@@ -96,12 +90,7 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
    </div></section>
    <div className="signal-band"><div className="wrap">{['GUIDED LEARNING','LIVE INSTRUCTION','REAL-LIFE DEMONSTRATION','STRUCTURED PROGRESS'].map(t=><span key={t}>{t}</span>)}</div></div>
    <section className="grid-bg"><div className="wrap section philosophy split"><div><p className="eyebrow">01 / TRAINING PHILOSOPHY</p><h2>DON&apos;T JUST<br/>WATCH.<br/><span className="outline">UNDERSTAND.</span></h2></div><div><p>Security knowledge becomes useful when it can be applied. Every Hacktivist Haven session combines clear instruction with guided practice and real-life demonstration.</p><blockquote>“Learn it. Understand it.<br/>See it demonstrated.”</blockquote></div></div></section>
-   <section className="section" id="about"><div className="wrap"><div className="split about-intro"><div><p className="eyebrow">ABOUT / HACKTIVIST HAVEN MALAYSIA</p><h2>BUILT IN MALAYSIA.<br/><span className="outline">FOUNDED WITH<br/>PURPOSE.</span></h2></div><div><p>Hacktivist Haven is a Malaysian cyber education and cybersecurity training platform founded by <strong>Kittendusty</strong>. It exists to make technical knowledge understandable, structured and useful through live teaching and practical demonstration.</p><p>Rather than asking students to consume recordings alone, Hacktivist Haven places an instructor inside the learning process—explaining the concept, showing how it works in a controlled environment and helping learners connect theory with real situations.</p></div></div>
-
-   <div className="four-grid">{principles.map(([title,desc],i)=><article key={title}><span className="index">0{i+1}</span><h3>{title}</h3><p>{desc}</p></article>)}</div>
-   <div className="identity-chain">{[['OPERATING IDENTITY','HACKTIVIST HAVEN','Independent training identity'],['MANAGEMENT','NEXARIS.MY','Managed education division'],['RELATED ECOSYSTEM BRAND','CYBERASIA.IO','Separate related brand']].map(([label,name,desc])=><div key={name}><small>{label}</small><strong>{name}</strong><p>{desc}</p></div>)}</div>
-   <p className="identity-note">Hacktivist Haven is managed by <a href="https://nexaris.my">Nexaris.my</a>. The management relationship supports its operation while Hacktivist Haven retains its own training identity, teaching direction and learner experience.</p>
-   </div></section>
+   <section className="section" id="about"><div className="wrap"><div className="split about-intro"><div><p className="eyebrow">ABOUT / HACKTIVIST HAVEN MALAYSIA</p><h2>BUILT IN MALAYSIA.<br/><span className="outline">FOUNDED WITH<br/>PURPOSE.</span></h2></div><div><p>Hacktivist Haven is a Malaysian cybersecurity education and training platform dedicated to making technical knowledge accessible through structured live instruction and practical learning.</p><p>Managed by <a href="https://nexaris.my">Nexaris.my</a>, Hacktivist Haven retains its own training identity and educational direction.</p></div></div></div></section>
    {leadership&&<FounderIntro profile={leadership.profile}/>}
    <section id="programmes" className="section alt-bg"><div className="wrap"><Heading label="02 / TRAINING PROGRAMS" solid="CHOOSE YOUR" outline="TRAINING TRACK." description="Each monthly track combines live teaching, practical demonstration and documented learning outcomes—not just access to videos."/>
    <div className="included"><strong>INCLUDED WITH EVERY MONTHLY TRACK</strong><span>Live instruction · Practical demonstrations · Progress record · Attendance transcript · Graded certificate (if eligible)</span></div>
