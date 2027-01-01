@@ -12,6 +12,9 @@ export type Database = {
   }
   public: {
     Tables: {
+      leadership_draft: {Row:{id:number;content:Json;updated_at:string};Insert:{id:number;content:Json;updated_at?:string};Update:{content?:Json;updated_at?:string};Relationships:[]}
+      leadership_public: {Row:{id:number;content:Json;published_at:string};Insert:never;Update:never;Relationships:[]}
+
       session_publications: {Row:{session_id:string;public_title:string;published:boolean;updated_by:string;updated_at:string};Insert:never;Update:never;Relationships:[]}
 
       stripe_subscriptions: {Row:{id:string;student_id:string;plan_id:string;first_month:string;amount_sen:number;price_id:string;session_id:string|null;subscription_id:string|null;customer_id:string|null;state:string;created_at:string};Insert:never;Update:never;Relationships:[]}
@@ -1695,7 +1698,10 @@ export type Database = {
       }
       latest_learning_progress: { Row: Database["public"]["Tables"]["progress_records"]["Row"]; Relationships: [] }
     }
-    Functions: { payroll_month: { Args: { p_month: string }; Returns: { session_id: string; duty: string; staff_id: string; staff_name: string; class_title: string; lesson_title: string; starts_at: string; ends_at: string; amount_sen: number; status: string; paid_at: string | null; payment_reference: string | null }[] }; record_payroll_payment: { Args: { p_session: string; p_duty: string; p_staff: string; p_reference: string }; Returns: boolean };
+    Functions: {
+      publish_leadership: {Args:Record<PropertyKey, never>;Returns:undefined}
+      unpublish_leadership: {Args:Record<PropertyKey, never>;Returns:undefined}
+ payroll_month: { Args: { p_month: string }; Returns: { session_id: string; duty: string; staff_id: string; staff_name: string; class_title: string; lesson_title: string; starts_at: string; ends_at: string; amount_sen: number; status: string; paid_at: string | null; payment_reference: string | null }[] }; record_payroll_payment: { Args: { p_session: string; p_duty: string; p_staff: string; p_reference: string }; Returns: boolean };
       public_special_programme_catalogue: {Args:Record<PropertyKey, never>;Returns:{slug:string;name:string;price_sen:number;application_closes_on:string|null;planned_start_on:string|null}[]}
       public_class_schedule: {Args:{p_start:string;p_end:string};Returns:{id:string;title:string;programme:string;starts_at:string;ends_at:string;seats_remaining:number|null}[]}
       publish_class_session: {Args:{p_session:string;p_title:string;p_publish:boolean};Returns:boolean}
@@ -2016,4 +2022,5 @@ export const Constants = {
     Enums: {},
   },
 } as const
+
 
