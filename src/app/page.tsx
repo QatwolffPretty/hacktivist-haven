@@ -1,3 +1,5 @@
+import { FounderIntro } from '@/components/leadership';
+import { publishedProfile } from '@/lib/leadership/data';
 import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { Header } from '@/components/header';
@@ -62,6 +64,7 @@ async function displayCurrency(){
  return {currency,region,requested:code,needsZone:!headerRegion,priceLabel:(sen:number|undefined|null)=>sen==null||currency==='MYR'?formatPrice(sen??undefined):'≈ '+new Intl.NumberFormat('en',{style:'currency',currency,currencyDisplay:'code'}).format(sen/100*rate)};
 }
 export default async function Home({searchParams}:{searchParams:Promise<{view?:string;date?:string;day?:string;enrol?:string;kind?:string;notice?:string}>}){
+ const leadership=await publishedProfile();
  const query=await searchParams; const fx=await displayCurrency(); const {priceLabel}=fx; const period=calendarPeriod(query.view,query.date);
  const currentMonth=calendarPeriod('month',period.today); const nextMonth=calendarPeriod('month',currentMonth.next);
  const currentRequest=getPublicSchedule(currentMonth); const nextRequest=getPublicSchedule(nextMonth);
@@ -94,11 +97,12 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
    <div className="signal-band"><div className="wrap">{['GUIDED LEARNING','LIVE INSTRUCTION','REAL-LIFE DEMONSTRATION','STRUCTURED PROGRESS'].map(t=><span key={t}>{t}</span>)}</div></div>
    <section className="grid-bg"><div className="wrap section philosophy split"><div><p className="eyebrow">01 / TRAINING PHILOSOPHY</p><h2>DON&apos;T JUST<br/>WATCH.<br/><span className="outline">UNDERSTAND.</span></h2></div><div><p>Security knowledge becomes useful when it can be applied. Every Hacktivist Haven session combines clear instruction with guided practice and real-life demonstration.</p><blockquote>“Learn it. Understand it.<br/>See it demonstrated.”</blockquote></div></div></section>
    <section className="section" id="about"><div className="wrap"><div className="split about-intro"><div><p className="eyebrow">ABOUT / HACKTIVIST HAVEN MALAYSIA</p><h2>BUILT IN MALAYSIA.<br/><span className="outline">FOUNDED WITH<br/>PURPOSE.</span></h2></div><div><p>Hacktivist Haven is a Malaysian cyber education and cybersecurity training platform founded by <strong>Kittendusty</strong>. It exists to make technical knowledge understandable, structured and useful through live teaching and practical demonstration.</p><p>Rather than asking students to consume recordings alone, Hacktivist Haven places an instructor inside the learning process—explaining the concept, showing how it works in a controlled environment and helping learners connect theory with real situations.</p></div></div>
-   <div className="founder"><div className="founder-initials">KD</div><div><p className="eyebrow">FOUNDER / HACKTIVIST HAVEN</p><h3>Kittendusty</h3><p>Founder and the driving identity behind Hacktivist Haven’s mission to create a clearer, more practical path into technology and cybersecurity education in Malaysia.</p></div><blockquote>“Cybersecurity should be understood through guided practice—not memorised without context.”</blockquote></div>
+
    <div className="four-grid">{principles.map(([title,desc],i)=><article key={title}><span className="index">0{i+1}</span><h3>{title}</h3><p>{desc}</p></article>)}</div>
    <div className="identity-chain">{[['OPERATING IDENTITY','HACKTIVIST HAVEN','Independent training identity'],['MANAGEMENT','NEXARIS.MY','Managed education division'],['RELATED ECOSYSTEM BRAND','CYBERASIA.IO','Separate related brand']].map(([label,name,desc])=><div key={name}><small>{label}</small><strong>{name}</strong><p>{desc}</p></div>)}</div>
    <p className="identity-note">Hacktivist Haven is managed by <a href="https://nexaris.my">Nexaris.my</a>. The management relationship supports its operation while Hacktivist Haven retains its own training identity, teaching direction and learner experience.</p>
    </div></section>
+   {leadership&&<FounderIntro profile={leadership.profile}/>}
    <section id="programmes" className="section alt-bg"><div className="wrap"><Heading label="02 / TRAINING PROGRAMS" solid="CHOOSE YOUR" outline="TRAINING TRACK." description="Each monthly track combines live teaching, practical demonstration and documented learning outcomes—not just access to videos."/>
    <div className="included"><strong>INCLUDED WITH EVERY MONTHLY TRACK</strong><span>Live instruction · Practical demonstrations · Progress record · Attendance transcript · Graded certificate (if eligible)</span></div>
    <p className="data-note">{priceNotice} {fx.currency!=='MYR'&&'Converted prices are estimates; Stripe checkout is charged in MYR.'} {fx.requested!==fx.currency&&'Exchange rate unavailable; showing MYR.'} {(fx.region!=='MY'||fx.currency!=='MYR')&&'International VAT/GST may apply according to local tax rules.'}</p>
@@ -134,5 +138,6 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
    {preview&&<section className="preview-links wrap"><p className="eyebrow">DEVELOPMENT REVIEW / SYNTHETIC EMPTY STATES</p><div>{['admin','student','tutor','guardian','super-admin'].map(role=><Link className="btn secondary" key={role} href={'/preview/'+role}>{role.replace('-',' ').toUpperCase()} →</Link>)}</div></section>}
  </main><Footer/></>;
 }
+
 
 
