@@ -1,11 +1,11 @@
 'use client';
 import { useState,useEffect } from 'react';
 import Image from 'next/image';
-import { products,money,type CartItem,type Variant } from '@/lib/merchandise/catalogue';
+import { products,money,destinations,type CartItem,type Variant,type ShippingRate } from '@/lib/merchandise/catalogue';
 const key='hh-merch-cart-v1';
-type Shop={enabled:boolean;shipping:number|null;variants:Variant[]};
+type Shop={enabled:boolean;rates:ShippingRate[];variants:Variant[]};
 export default function Store({shop,checkout}:{shop:Shop;checkout:(form:FormData)=>Promise<void>}){
- const [cart,setCart]=useState<CartItem[]>([]),[loaded,setLoaded]=useState(false),[sizes,setSizes]=useState<Record<string,string>>({}),[showGuide,setShowGuide]=useState(false),[notice,setNotice]=useState('');
+ const [cart,setCart]=useState<CartItem[]>([]),[loaded,setLoaded]=useState(false),[sizes,setSizes]=useState<Record<string,string>>({}),[location,setLocation]=useState(''),[showGuide,setShowGuide]=useState(false),[notice,setNotice]=useState('');
  const known=products.flatMap(p=>p.sizes.map(size=>({sku:p.id+'-'+size,product:p,size})));
  useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(stored))setCart(stored.filter((x:CartItem)=>x&&typeof x.sku==='string'&&Number.isInteger(x.quantity)&&x.quantity>0&&x.quantity<=10).slice(0,10));}catch{}setLoaded(true);},[]);
  useEffect(()=>{if(loaded)try{localStorage.setItem(key,JSON.stringify(cart));}catch{}},[cart,loaded]);
@@ -13,7 +13,8 @@ export default function Store({shop,checkout}:{shop:Shop;checkout:(form:FormData
  const permitted=(sku:string,n:number)=>{const variant=variation(sku);return !!variant?.enabled&&(variant.stock===null||variant.stock>=n);};
  const rows=cart.flatMap(item=>{const p=known.find(k=>k.sku===item.sku);return p?[{...p,quantity:item.quantity}]:[]});
  const subtotal=rows.reduce((sum,r)=>sum+r.product.price*r.quantity,0),count=rows.reduce((sum,r)=>sum+r.quantity,0);
- const ready=shop.enabled&&rows.length>0&&rows.every(r=>permitted(r.sku,r.quantity));
+ const rate=shop.rates.find(r=>r.destination===location&&r.enabled);const shipping=rate?.fee_sen??null;
+ const ready=shop.enabled&&shipping!==null&&rows.length>0&&rows.every(r=>permitted(r.sku,r.quantity));
  function add(sku:string){setCart(prev=>{const old=prev.find(x=>x.sku===sku);if(old){if(old.quantity===10)return prev;return prev.map(x=>x.sku===sku?{...x,quantity:x.quantity+1}:x);}return [...prev,{sku,quantity:1}];});setNotice('Added to cart.');}
  function quantity(sku:string,n:number){setCart(prev=>n<=0?prev.filter(x=>x.sku!==sku):prev.map(x=>x.sku===sku?{...x,quantity:Math.min(10,n)}:x));}
  return <div className="hh-shop">
@@ -30,9 +31,12 @@ export default function Store({shop,checkout}:{shop:Shop;checkout:(form:FormData
  <button className="btn primary" type="button" disabled={qty>=10||(shop.enabled&&!available)} onClick={()=>add(sku)}>ADD TO CART</button></article>
  })}</div>{showGuide&&<div className="hh-shop-guide"><h3>Hoodie size guide</h3><Image src="/brand/hh-hoodie-size.webp" alt="Size guide XS to 3XL in centimetres" width={920} height={1380}/><details><summary>Text measurements (cm)</summary><p>Shoulder / chest / sleeve / length</p><p>XS: 44 / 104 / 58.5 / 63.5<br/>S: 46 / 106.5 / 61 / 66<br/>M: 48 / 111.5 / 63.5 / 68.5<br/>L: 50 / 116.5 / 66 / 71<br/>XL: 52 / 122 / 68.5 / 73.5<br/>2XL: 54 / 127 / 71 / 76<br/>3XL: 56 / 132 / 73.5 / 79</p><p>Measurements may vary ±5%.</p></details></div>}</div>
  <aside className="hh-shop-cart" aria-label="Shopping cart"><h2 style={{fontSize:'1.6rem'}}>SHOPPING CART ({count})</h2><p role="status">{notice}</p>{!rows.length&&<p>Your cart is empty.</p>}{rows.map(r=><div key={r.sku} className="hh-shop-row"><div className="hh-shop-line"><span>{r.product.name}{r.size!=='Standard'?' / '+r.size:''}</span><strong>{money(r.product.price*r.quantity)}</strong></div><div className="hh-shop-qty"><button type="button" aria-label={'Decrease '+r.sku} onClick={()=>quantity(r.sku,r.quantity-1)}>−</button><span>{r.quantity}</span><button type="button" aria-label={'Increase '+r.sku} disabled={r.quantity>=10||(shop.enabled&&!permitted(r.sku,r.quantity+1))} onClick={()=>quantity(r.sku,r.quantity+1)}>+</button><button type="button" onClick={()=>quantity(r.sku,0)}>Remove</button></div>{shop.enabled&&!permitted(r.sku,r.quantity)&&<p>Quantity unavailable.</p>}</div>)}
- <p className="hh-shop-line">Subtotal <strong>{money(subtotal)}</strong></p><p className="hh-shop-line">Malaysia delivery <span>{shop.shipping===null?'To be confirmed':money(shop.shipping)}</span></p><p className="hh-shop-line">Total <strong>{shop.shipping===null?money(subtotal)+' + delivery':money(subtotal+shop.shipping)}</strong></p>
+ <p className="hh-shop-line">Subtotal <strong>{money(subtotal)}</strong></p><div style={{marginTop:16}}><label htmlFor="hh-destination">Delivery location</label><select id="hh-destination" style={{display:'block',width:'100%',marginTop:6}} value={location} onChange={e=>setLocation(e.target.value)}><option value="">Select your location</option><optgroup label="Malaysia">{destinations.filter(d=>d.country==='MY').map(d=><option key={d.id} value={d.id}>{d.label.replace('Malaysia — ','')}</option>)}</optgroup><optgroup label="International">{destinations.filter(d=>d.country!=='MY').map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</optgroup><option value="OTHER">Other country — request a quote</option></select></div>
+ {location==='OTHER'?<p><a href="mailto:kitten@nexaris.my?subject=HH%20merchandise%20international%20delivery">Contact HH for an international delivery quote.</a></p>:location&&shipping===null?<p>Postage is not configured for this location yet.</p>:null}
+ {location&&location!=='OTHER'&&!location.startsWith('MY-')&&<p>International delivery may involve import charges at destination.</p>}
+ <p className="hh-shop-line">Postage <span>{shipping===null?'To be confirmed':money(shipping)}</span></p><p className="hh-shop-line">Total <strong>{shipping===null?money(subtotal)+' + delivery':money(subtotal+shipping)}</strong></p>
  {rows.some(r=>r.product.id==='gift')&&<p>Corporate Gift requires 5 working days of preparation before dispatch.</p>}
- <form action={checkout}><input type="hidden" name="cart" value={JSON.stringify(rows.map(r=>({sku:r.sku,quantity:r.quantity})))}/><button type="submit" className="btn primary" disabled={!ready}>SECURE CHECKOUT →</button></form>
- <p>{shop.enabled?'One-time payment via Stripe. Shipping details are collected at checkout.':'Checkout is not yet open; you can still prepare your cart.'}</p></aside>
+ <form action={checkout}><input type="hidden" name="destination" value={location}/><input type="hidden" name="shipping_fee" value={shipping??-1}/><input type="hidden" name="cart" value={JSON.stringify(rows.map(r=>({sku:r.sku,quantity:r.quantity})))}/><button type="submit" className="btn primary" disabled={!ready}>SECURE CHECKOUT →</button></form>
+ <p>{shop.enabled?'One-time payment via Stripe. Enter a shipping address matching your selected location at checkout.':'Checkout is not yet open; you can still prepare your cart.'}</p></aside>
  </div></div>;
 }

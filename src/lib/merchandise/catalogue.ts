@@ -8,3 +8,21 @@ export const money=(sen:number)=>'RM '+(sen/100).toFixed(2);
 export type CartItem={sku:string;quantity:number};
 export type Variant={sku:string;stock:number|null;enabled:boolean};
 export type Settings={enabled:boolean;shipping_sen:number|null};
+
+// The shipping prices are maintained by Super Admin, not fetched from J&T.
+export const destinations=[
+ {id:'MY-WEST',country:'MY',label:'Malaysia — Peninsular Malaysia'},
+ {id:'MY-SABAH',country:'MY',label:'Malaysia — Sabah'},
+ {id:'MY-SARAWAK',country:'MY',label:'Malaysia — Sarawak'},
+ {id:'MY-LABUAN',country:'MY',label:'Malaysia — Labuan'},
+ {id:'SG',country:'SG',label:'Singapore'},
+ {id:'BN',country:'BN',label:'Brunei'},
+ {id:'CN',country:'CN',label:'China'},
+ {id:'HK',country:'HK',label:'Hong Kong'},
+ {id:'ID',country:'ID',label:'Indonesia'},
+ {id:'PH',country:'PH',label:'Philippines'},
+ {id:'TH',country:'TH',label:'Thailand'},
+ {id:'VN',country:'VN',label:'Vietnam'},
+] as const;
+export type ShippingRate={destination:string;fee_sen:number|null;enabled:boolean};
+export function destinationFor(id:string){return destinations.find(d=>d.id===id);}
