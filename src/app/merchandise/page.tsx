@@ -9,7 +9,7 @@ export const metadata={title:'Merchandise'};
 async function checkout(form:FormData){
  'use server';
  let url:string;
- try{url=await startMerchCheckout(JSON.parse(String(form.get('cart')??'[]')));}catch{redirect('/merchandise?notice=unavailable');}
+ try{url=await startMerchCheckout(JSON.parse(String(form.get('cart')??'[]')),String(form.get('destination')??''),Number(form.get('shipping_fee')??-1));}catch{redirect('/merchandise?notice=unavailable');}
  redirect(url);
 }
 export default async function Merchandise({searchParams}:{searchParams:Promise<{notice?:string}>}){
