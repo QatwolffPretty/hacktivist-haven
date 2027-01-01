@@ -5,7 +5,7 @@ import { stripeWebhookEnabled } from '@/lib/billing/stripe-live';
 import { readAccount } from '@/lib/auth/account';
 import { hasRoute } from '@/lib/auth/policy';
 import type Stripe from 'stripe';
-import { destinationFor, type CartItem, type Settings, type Variant, type ShippingRate } from './catalogue';
+import { products, destinationFor, type CartItem, type Settings, type Variant, type ShippingRate, type ProductPhoto } from './catalogue';
 
 function db(){
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_STRIPE_SERVER_SECRET;
@@ -14,13 +14,20 @@ function db(){
 }
 type Line={sku:string;name:string;size:string;price_sen:number;quantity:number};
 type Order={id:string;shipping_destination:string|null;items:Line[];subtotal_sen:number;shipping_sen:number;total_sen:number;payment_status:string;fulfillment_status:string;session_id:string|null;created_at:string;paid_at:string|null;customer_email:string|null;shipping_address:unknown;tracking:string|null};
+const photoBucket='hh-merch-product-photos';
+type PhotoRow={id:string;product_id:string;position:number;path:string;alt:string;uploaded:boolean};
+async function merchandisePhotos(client:ReturnType<typeof db>):Promise<ProductPhoto[]|null>{
+ const r=await client.from('hh_merch_photos').select('id,product_id,position,path,alt,uploaded').order('position');
+ if(r.error)return null;
+ return (r.data as PhotoRow[]).map(p=>({id:p.id,product_id:p.product_id,position:p.position,alt:p.alt,src:p.uploaded?client.storage.from(photoBucket).getPublicUrl(p.path).data.publicUrl:p.path}));
+}
 export async function storefront(){
  try{
-  const client=db();const [s,v,r]=await Promise.all([client.from('hh_merch_settings').select('enabled,shipping_sen').eq('id',1).single(),client.from('hh_merch_variants').select('sku,stock,enabled'),client.from('hh_merch_shipping_rates').select('destination,fee_sen,enabled')]);
+  const client=db();const [s,v,r,photos]=await Promise.all([client.from('hh_merch_settings').select('enabled,shipping_sen').eq('id',1).single(),client.from('hh_merch_variants').select('sku,stock,enabled'),client.from('hh_merch_shipping_rates').select('destination,fee_sen,enabled'),merchandisePhotos(client)]);
   if(s.error||v.error||r.error)throw new Error('Store unavailable');
   const settings=s.data as Settings;
-  return {enabled:settings.enabled&&stripeWebhookEnabled()&&process.env.HH_ENABLE_MERCH_CHECKOUT==='true',rates:r.data as ShippingRate[],variants:v.data as Variant[]};
- }catch{return {enabled:false,rates:[] as ShippingRate[],variants:[] as Variant[]};}
+  return {enabled:settings.enabled&&stripeWebhookEnabled()&&process.env.HH_ENABLE_MERCH_CHECKOUT==='true',rates:r.data as ShippingRate[],variants:v.data as Variant[],photos};
+ }catch{return {enabled:false,rates:[] as ShippingRate[],variants:[] as Variant[],photos:null};}
 }
 function site(){const url=new URL(process.env.HH_AUTH_SITE_URL??'');if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw new Error('Invalid origin');return url.origin;}
 function id(obj:string|{id:string}|null|undefined){return typeof obj==='string'?obj:obj?.id??null;}
@@ -103,9 +110,9 @@ export async function processMerchEvent(event:Stripe.Event):Promise<boolean>{
 export async function requireMerchAdmin(){const result=await readAccount();if(result.status!=='active'||!hasRoute(result.account.roles,'super-admin'))throw new Error('Forbidden');}
 export async function adminMerch(){
  await requireMerchAdmin();const client=db();
- const [settings,variants,orders,rates]=await Promise.all([client.from('hh_merch_settings').select('*').eq('id',1).single(),client.from('hh_merch_variants').select('*').order('sku'),client.from('hh_merch_orders').select('*').order('created_at',{ascending:false}).limit(200),client.from('hh_merch_shipping_rates').select('destination,fee_sen,enabled')]);
+ const [settings,variants,orders,rates,photos]=await Promise.all([client.from('hh_merch_settings').select('*').eq('id',1).single(),client.from('hh_merch_variants').select('*').order('sku'),client.from('hh_merch_orders').select('*').order('created_at',{ascending:false}).limit(200),client.from('hh_merch_shipping_rates').select('destination,fee_sen,enabled'),merchandisePhotos(client)]);
  if(settings.error||variants.error||orders.error||rates.error)throw new Error('Store database unavailable');
- return {settings:settings.data as Settings,variants:variants.data as (Variant&{name:string;size:string;price_sen:number})[],orders:orders.data as Order[],rates:rates.data as ShippingRate[]};
+ return {settings:settings.data as Settings,variants:variants.data as (Variant&{name:string;size:string;price_sen:number})[],orders:orders.data as Order[],rates:rates.data as ShippingRate[],photos};
 }
 export async function changeMerchSettings(form:FormData){
  await requireMerchAdmin();const enabled=form.get('enabled')==='on';
@@ -129,4 +136,37 @@ export async function changeMerchFulfillment(form:FormData){
  if(!['PROCESSING','SHIPPED','DELIVERED'].includes(status)||tracking.length>150||(status==='SHIPPED'&&!tracking))throw new Error('Invalid fulfillment');
  const expected=status==='PROCESSING'?'UNFULFILLED':status==='SHIPPED'?'PROCESSING':'SHIPPED';
  const r=await db().from('hh_merch_orders').update({fulfillment_status:status,tracking:tracking||null}).eq('id',id).eq('payment_status','PAID').eq('fulfillment_status',expected).select('id').single();if(r.error)throw new Error('Order not eligible');
+}
+
+export async function addMerchPhoto(form:FormData){
+ await requireMerchAdmin();
+ const product=products.find(p=>p.id===form.get('product'));
+ const file=form.get('photo');
+ if(!product||!(file instanceof File)||file.size<12||file.size>3*1024*1024)throw new Error('Select an image up to 3 MB');
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+ const png=[137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b);
+ const webp=String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+ const format=jpg?'jpeg':png?'png':webp?'webp':null;
+ if(!format||file.type!=='image/'+format)throw new Error('Use JPG, PNG or WebP');
+ const client=db();
+ const current=await client.from('hh_merch_photos').select('position').eq('product_id',product.id);
+ if(current.error)throw new Error('Gallery unavailable');
+ const used=new Set((current.data??[]).map(p=>p.position as number));
+ const position=Array.from({length:12},(_,i)=>i+1).find(i=>!used.has(i));
+ if(position===undefined)throw new Error('Maximum 12 photos per product');
+ const path=product.id+'/'+crypto.randomUUID()+'.'+format;
+ const upload=await client.storage.from(photoBucket).upload(path,bytes,{contentType:'image/'+format,upsert:false,cacheControl:'300'});
+ if(upload.error)throw new Error('Upload failed');
+ const row=await client.from('hh_merch_photos').insert({product_id:product.id,position,path,uploaded:true,alt:product.name+' product photo '+position});
+ if(row.error){await client.storage.from(photoBucket).remove([path]);throw new Error('Unable to save photo');}
+}
+export async function removeMerchPhoto(form:FormData){
+ await requireMerchAdmin();
+ const photo=String(form.get('photo_id')??'');
+ if(!/^[0-9a-f-]{36}$/i.test(photo))throw new Error('Invalid photo');
+ const client=db();
+ const deleted=await client.from('hh_merch_photos').delete().eq('id',photo).select('path,uploaded').single();
+ if(deleted.error)throw new Error('Unable to remove photo');
+ if(deleted.data.uploaded){const cleanup=await client.storage.from(photoBucket).remove([deleted.data.path]);if(cleanup.error)throw new Error('Photo removed from gallery; storage cleanup failed');}
 }
