@@ -1,16 +1,16 @@
 'use client';
 import { useState,useEffect,useRef } from 'react';
 import Image from 'next/image';
-import { products,money,destinations,type CartItem,type Variant,type ShippingRate } from '@/lib/merchandise/catalogue';
+import { products,money,destinations,type CartItem,type Variant,type ShippingRate,type ProductPhoto } from '@/lib/merchandise/catalogue';
 const key='hh-merch-cart-v1';
-type Shop={enabled:boolean;rates:ShippingRate[];variants:Variant[]};
+type Shop={enabled:boolean;rates:ShippingRate[];variants:Variant[];photos:ProductPhoto[]|null};
 type Photo={src:string;alt:string};
 const productPhotos:Record<string,Photo[]>={
  lanyard:[{src:'/brand/merchandise/lanyard-pedestal.webp',alt:'HH lanyard product display'},{src:'/brand/merchandise/lanyard-flat.webp',alt:'Full lanyard flat lay'},{src:'/brand/merchandise/lanyard-detail.webp',alt:'Close-up of lanyard clasp and printed branding'}],
  hoodie:[{src:'/brand/merchandise/hoodie-product.webp',alt:'HH hoodie front and back product view'},{src:'/brand/merchandise/hoodie-model.webp',alt:'Model wearing HH hoodie, front and back'}],
 };
-function ProductGallery({id,name}:{id:string;name:string}){
- const photos=productPhotos[id]??[];
+function ProductGallery({id,name,managed}:{id:string;name:string;managed:ProductPhoto[]|null}){
+ const photos=managed===null?(productPhotos[id]??[]):managed.filter(p=>p.product_id===id);
  const [selected,setSelected]=useState(0);
  const touch=useRef<{x:number;y:number}|null>(null);
  const move=(step:number)=>setSelected(i=>(i+step+photos.length)%photos.length);
@@ -18,10 +18,10 @@ function ProductGallery({id,name}:{id:string;name:string}){
  const current=photos[selected]??photos[0];
  return <div className="hh-gallery" role="group" aria-label={name+' product photos'}>
   <div className="hh-shop-thumb hh-gallery-stage" onTouchStart={e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchEnd={e=>{const start=touch.current;touch.current=null;if(!start)return;const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;if(photos.length>1&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);}} onTouchCancel={()=>{touch.current=null;}}>
-   <Image src={current.src} alt={current.alt} fill sizes="(max-width: 520px) 100vw, (max-width: 850px) 50vw, 33vw" />
+   <Image src={current.src} alt={current.alt} unoptimized={current.src.startsWith('https://')} fill sizes="(max-width: 520px) 100vw, (max-width: 850px) 50vw, 33vw" />
    {photos.length>1&&<><button type="button" className="hh-gallery-arrow hh-gallery-prev" aria-label={name+' previous photo'} onClick={()=>move(-1)}>‹</button><button type="button" className="hh-gallery-arrow hh-gallery-next" aria-label={name+' next photo'} onClick={()=>move(1)}>›</button></>}
   </div>
-  {photos.length>1&&<div className="hh-gallery-thumbs" aria-label="Choose photo">{photos.map((photo,i)=><button key={photo.src} type="button" aria-label={name+' photo '+(i+1)+': '+photo.alt} aria-pressed={selected===i} onClick={()=>setSelected(i)}><Image src={photo.src} alt="" fill sizes="80px"/></button>)}</div>}
+  {photos.length>1&&<div className="hh-gallery-thumbs" aria-label="Choose photo">{photos.map((photo,i)=><button key={photo.src} type="button" aria-label={name+' photo '+(i+1)+': '+photo.alt} aria-pressed={selected===i} onClick={()=>setSelected(i)}><Image src={photo.src} alt="" unoptimized={photo.src.startsWith('https://')} fill sizes="80px"/></button>)}</div>}
   <p className="hh-gallery-caption" aria-live="polite">{current.alt} · {selected+1}/{photos.length}</p>
  </div>;
 }
@@ -45,7 +45,7 @@ export default function Store({shop,checkout}:{shop:Shop;checkout:(form:FormData
  <div className="hh-shop-layout"><div><div className="hh-shop-grid">{products.map(p=>{
  const size=sizes[p.id]||p.sizes[0],sku=p.id+'-'+size,qty=cart.find(r=>r.sku===sku)?.quantity||0;
  const available=permitted(sku,qty+1);
- return <article className="hh-shop-card" key={p.id}><ProductGallery id={p.id} name={p.name}/>
+ return <article className="hh-shop-card" key={p.id}><ProductGallery id={p.id} name={p.name} managed={shop.photos}/>
  <h3>{p.name}</h3><strong style={{fontSize:'1.4rem'}}>{money(p.price)}</strong><p>{p.description}</p>
  {p.id==='hoodie'&&<><label>Size <select value={size} onChange={e=>setSizes(old=>({...old,[p.id]:e.target.value}))}>{p.sizes.map(s=><option key={s}>{s}</option>)}</select></label> <button type="button" className="btn secondary" onClick={()=>setShowGuide(v=>!v)}>{showGuide?'Hide size guide':'View size guide'}</button></>}
  <p>{shop.enabled?(available?(p.id==='gift'?'Available for pre-order':'Available'):'Currently unavailable'):'Catalogue preview · Checkout not yet open'}</p>
