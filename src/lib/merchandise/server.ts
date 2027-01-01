@@ -1,0 +1,116 @@
+import 'server-only';
+import { createClient } from '@supabase/supabase-js';
+import { liveStripe } from '@/lib/billing/stripe-server';
+import { stripeWebhookEnabled } from '@/lib/billing/stripe-live';
+import { readAccount } from '@/lib/auth/account';
+import { hasRoute } from '@/lib/auth/policy';
+import type Stripe from 'stripe';
+import type { CartItem, Settings, Variant } from './catalogue';
+
+function db(){
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_STRIPE_SERVER_SECRET;
+ if(!url||!key?.startsWith('sb_secret_'))throw new Error('Store unavailable');
+ return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+}
+type Line={sku:string;name:string;size:string;price_sen:number;quantity:number};
+type Order={id:string;items:Line[];subtotal_sen:number;shipping_sen:number;total_sen:number;payment_status:string;fulfillment_status:string;session_id:string|null;created_at:string;paid_at:string|null;customer_email:string|null;shipping_address:unknown;tracking:string|null};
+export async function storefront(){
+ try{
+  const client=db();const [s,v]=await Promise.all([client.from('hh_merch_settings').select('enabled,shipping_sen').eq('id',1).single(),client.from('hh_merch_variants').select('sku,stock,enabled')]);
+  if(s.error||v.error)throw new Error('Store unavailable');
+  const settings=s.data as Settings;
+  return {enabled:settings.enabled&&settings.shipping_sen!==null&&stripeWebhookEnabled()&&process.env.HH_ENABLE_MERCH_CHECKOUT==='true',shipping:settings.shipping_sen,variants:v.data as Variant[]};
+ }catch{return {enabled:false,shipping:null,variants:[] as Variant[]};}
+}
+function site(){const url=new URL(process.env.HH_AUTH_SITE_URL??'');if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw new Error('Invalid origin');return url.origin;}
+function id(obj:string|{id:string}|null|undefined){return typeof obj==='string'?obj:obj?.id??null;}
+export async function startMerchCheckout(items:CartItem[]){
+ if(!stripeWebhookEnabled()||process.env.HH_ENABLE_MERCH_CHECKOUT!=='true'||!Array.isArray(items)||items.length<1||items.length>10||items.some(i=>!i||typeof i.sku!=='string'||i.sku.length>40||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>10)||new Set(items.map(i=>i.sku)).size!==items.length)throw new Error('Invalid or unavailable checkout');
+ const client=db();
+ const {data,error}=await client.rpc('hh_merch_reserve',{p_items:items});
+ if(error||!data)throw new Error('Unavailable stock or shipping');
+ const order=data as Order;
+ const stripe=liveStripe();let session:Stripe.Checkout.Session|undefined;
+ try{
+  session=await stripe.checkout.sessions.create({
+   mode:'payment',line_items:order.items.map(item=>({quantity:item.quantity,price_data:{currency:'myr',unit_amount:item.price_sen,product_data:{name:item.name+(item.size==='Standard'?'':' / '+item.size)}}})),
+   client_reference_id:order.id,metadata:{hh_flow:'hh_merchandise',hh_order:order.id},payment_intent_data:{metadata:{hh_flow:'hh_merchandise',hh_order:order.id}},
+   integration_identifier:'hh_merch_ktbapzrq',adaptive_pricing:{enabled:false},
+   shipping_address_collection:{allowed_countries:['MY']},shipping_options:[{shipping_rate_data:{display_name:'Malaysia delivery',type:'fixed_amount',fixed_amount:{amount:order.shipping_sen,currency:'myr'}}}],
+   phone_number_collection:{enabled:true},expires_at:Math.floor(Date.now()/1000)+3600,
+   success_url:site()+'/merchandise?notice=returned',cancel_url:site()+'/merchandise?notice=cancelled',
+  },{idempotencyKey:'hh-merch-'+order.id});
+  if(!session.livemode||session.status!=='open'||session.currency!=='myr'||session.amount_subtotal!==order.subtotal_sen||!session.url)throw new Error('Checkout mismatch');
+  const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error('Invalid checkout URL');
+  const bind=await client.from('hh_merch_orders').update({session_id:session.id}).eq('id',order.id).eq('payment_status','PENDING').select('id').single();
+  if(bind.error)throw new Error('Order not bound');
+  return url.href;
+ }catch{
+  // Never return a live session with an unrecorded order. Release only after confirmed expiry.
+  if(session?.id){try{const expired=await stripe.checkout.sessions.expire(session.id);if(expired.status==='expired')await client.rpc('hh_merch_release',{p_order:order.id,p_status:'EXPIRED'});}catch{/* operator review */}}
+  throw new Error('Checkout unavailable');
+ }
+}
+export async function processMerchEvent(event:Stripe.Event):Promise<boolean>{
+ if(!event.livemode||event.account||event.context)throw new Error('Invalid event');
+ const stripe=liveStripe();
+ if(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired'].includes(event.type)){
+  const obj=event.data.object as Stripe.Checkout.Session;
+  if(obj.metadata?.hh_flow!=='hh_merchandise')return false;
+  const session=await stripe.checkout.sessions.retrieve(obj.id);
+  const orderId=session.metadata?.hh_order;
+  if(!orderId||session.metadata?.hh_flow!=='hh_merchandise'||session.client_reference_id!==orderId||!session.livemode||session.mode!=='payment'||session.currency!=='myr')throw new Error('Invalid merchandise session');
+  const client=db(),found=await client.from('hh_merch_orders').select('*').eq('id',orderId).eq('session_id',session.id).single();
+  if(found.error||!found.data)throw new Error('Order not bound');
+  const order=found.data as Order;
+  if(session.amount_total!==order.total_sen)throw new Error('Amount mismatch');
+  if(session.payment_status==='paid'&&session.status==='complete'){
+   const intent=id(session.payment_intent);if(!intent)throw new Error('Missing payment intent');
+   const pi=await stripe.paymentIntents.retrieve(intent,{expand:['latest_charge']});
+   if(!pi.livemode||pi.status!=='succeeded'||pi.amount_received!==order.total_sen||pi.currency!=='myr'||!pi.latest_charge||typeof pi.latest_charge==='string')throw new Error('Payment not verified');
+   const charge=pi.latest_charge;
+   const next=charge.refunded||charge.amount_refunded>0||charge.disputed?'REVIEW':'PAID';
+   const shipping=session.collected_information?.shipping_details??null;
+   // REVIEW is sticky; a retry cannot overwrite risk / dispatch records.
+   const result=await client.from('hh_merch_orders').update({payment_status:next,paid_at:new Date(charge.created*1000).toISOString(),payment_intent:intent,customer_email:session.customer_details?.email??null,shipping_address:shipping,customer_phone:session.customer_details?.phone??null,receipt_url:charge.receipt_url??null}).eq('id',orderId).eq('payment_status','PENDING');
+   if(result.error)throw new Error('Payment update failed');
+  }else if(session.status==='expired'||event.type==='checkout.session.async_payment_failed'){
+   const result=await client.rpc('hh_merch_release',{p_order:orderId,p_status:session.status==='expired'?'EXPIRED':'FAILED'});if(result.error)throw new Error('Inventory release failed');
+  }
+  return true;
+ }
+ if(['charge.refunded','charge.dispute.created','radar.early_fraud_warning.created'].includes(event.type)){
+  const obj=event.data.object as Stripe.Charge|Stripe.Dispute|Stripe.Radar.EarlyFraudWarning;
+  const chargeId=event.type==='charge.refunded'?obj.id:id((obj as Stripe.Dispute|Stripe.Radar.EarlyFraudWarning).charge);
+  if(!chargeId)return false;
+  const charge=await stripe.charges.retrieve(chargeId);const intent=id(charge.payment_intent);if(!intent)return false;
+  const payment=await stripe.paymentIntents.retrieve(intent);if(payment.metadata.hh_flow!=='hh_merchandise')return false;
+  const result=await db().from('hh_merch_orders').update({payment_status:'REVIEW'}).eq('id',payment.metadata.hh_order).neq('payment_status','EXPIRED').neq('payment_status','FAILED');
+  if(result.error)throw new Error('Risk update failed');return true;
+ }
+ return false;
+}
+export async function requireMerchAdmin(){const result=await readAccount();if(result.status!=='active'||!hasRoute(result.account.roles,'super-admin'))throw new Error('Forbidden');}
+export async function adminMerch(){
+ await requireMerchAdmin();const client=db();
+ const [settings,variants,orders]=await Promise.all([client.from('hh_merch_settings').select('*').eq('id',1).single(),client.from('hh_merch_variants').select('*').order('sku'),client.from('hh_merch_orders').select('*').order('created_at',{ascending:false}).limit(200)]);
+ if(settings.error||variants.error||orders.error)throw new Error('Store database unavailable');
+ return {settings:settings.data as Settings,variants:variants.data as (Variant&{name:string;size:string;price_sen:number})[],orders:orders.data as Order[]};
+}
+export async function changeMerchSettings(form:FormData){
+ await requireMerchAdmin();const raw=String(form.get('shipping')??'').trim(),shipping=raw===''?null:Number(raw)*100;
+ if(shipping!==null&&(!Number.isSafeInteger(shipping)||shipping<0||shipping>100000))throw new Error('Invalid shipping fee');
+ const enabled=form.get('enabled')==='on';if(enabled&&shipping===null)throw new Error('Shipping fee required');
+ const r=await db().from('hh_merch_settings').update({enabled,shipping_sen:shipping}).eq('id',1);if(r.error)throw new Error('Unable to update');
+}
+export async function changeMerchVariant(form:FormData){
+ await requireMerchAdmin();const sku=String(form.get('sku')??''),raw=String(form.get('stock')??'').trim(),stock=sku==='gift-Standard'?null:Number(raw);
+ if(stock!==null&&(raw===''||!Number.isInteger(stock)||stock<0||stock>100000))throw new Error('Invalid stock');
+ const r=await db().from('hh_merch_variants').update({stock,enabled:form.get('enabled')==='on'}).eq('sku',sku).select('sku').single();if(r.error)throw new Error('Unable to update');
+}
+export async function changeMerchFulfillment(form:FormData){
+ await requireMerchAdmin();const id=String(form.get('id')??''),status=String(form.get('status')??''),tracking=String(form.get('tracking')??'').trim();
+ if(!['PROCESSING','SHIPPED','DELIVERED'].includes(status)||tracking.length>150||(status==='SHIPPED'&&!tracking))throw new Error('Invalid fulfillment');
+ const expected=status==='PROCESSING'?'UNFULFILLED':status==='SHIPPED'?'PROCESSING':'SHIPPED';
+ const r=await db().from('hh_merch_orders').update({fulfillment_status:status,tracking:tracking||null}).eq('id',id).eq('payment_status','PAID').eq('fulfillment_status',expected).select('id').single();if(r.error)throw new Error('Order not eligible');
+}
