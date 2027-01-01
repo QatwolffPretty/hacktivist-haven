@@ -1,5 +1,6 @@
 import {processLiveStripeEvent,stripeWebhookEnabled} from '@/lib/billing/stripe-live';
 import {verifiedLiveStripeEvent} from '@/lib/billing/stripe-server';
+import { processMerchEvent } from '@/lib/merchandise/server';
 export const runtime='nodejs';
 export async function POST(request:Request){
  if(!stripeWebhookEnabled())return new Response(null,{status:503});
@@ -11,5 +12,6 @@ export async function POST(request:Request){
  }catch{return new Response(null,{status:400});}
  const raw=Buffer.concat(chunks).toString('utf8');
  let event; try{event=verifiedLiveStripeEvent(raw,signature);}catch{return new Response(null,{status:400});}
- try{await processLiveStripeEvent(event);return new Response(null,{status:200});}catch{return new Response(null,{status:503});}
+ try{if(!await processMerchEvent(event))await processLiveStripeEvent(event);return new Response(null,{status:200});}catch{return new Response(null,{status:503});}
 }
+
