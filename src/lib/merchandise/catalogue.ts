@@ -26,3 +26,5 @@ export const destinations=[
 ] as const;
 export type ShippingRate={destination:string;fee_sen:number|null;enabled:boolean};
 export function destinationFor(id:string){return destinations.find(d=>d.id===id);}
+
+export type ProductPhoto={id:string;product_id:string;src:string;alt:string;position:number};
