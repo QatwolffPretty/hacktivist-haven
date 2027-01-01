@@ -72,6 +72,7 @@ export default async function DashboardLayout({children, params}: {
       workspaceEnabled && route!=='guardian' && {href:base+'/events',label:'Events & CTF'},
     ]},
     { label:'Administration', items:[
+      route==='super-admin' && {href:base+'/leadership',label:'Leadership & Founder Profile'},
       management && {href:base+'?section=accounts',label:'Accounts'},
       workspaceEnabled && {href:base+'/notifications',label:'Notifications'},
       reports && {href:base+'/reports',label:'Reports & analytics'},
@@ -152,4 +153,5 @@ export default async function DashboardLayout({children, params}: {
     </div>
   </div>;
 }
+
 
