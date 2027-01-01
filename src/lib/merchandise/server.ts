@@ -40,7 +40,7 @@ export async function startMerchCheckout(items:CartItem[]){
    phone_number_collection:{enabled:true},expires_at:Math.floor(Date.now()/1000)+3600,
    success_url:site()+'/merchandise?notice=returned',cancel_url:site()+'/merchandise?notice=cancelled',
   },{idempotencyKey:'hh-merch-'+order.id});
-  if(!session.livemode||session.status!=='open'||session.currency!=='myr'||session.amount_total!==order.total_sen||!session.url)throw new Error('Checkout mismatch');
+  if(!session.livemode||session.status!=='open'||session.currency!=='myr'||session.amount_subtotal!==order.subtotal_sen||!session.url)throw new Error('Checkout mismatch');
   const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error('Invalid checkout URL');
   const bind=await client.from('hh_merch_orders').update({session_id:session.id}).eq('id',order.id).eq('payment_status','PENDING').select('id').single();
   if(bind.error)throw new Error('Order not bound');
