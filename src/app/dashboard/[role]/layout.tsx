@@ -53,6 +53,12 @@ export default async function DashboardLayout({children, params}: {
       payments && {href:base+'/payments',label:'Payments & invoices'},
       reconciliation && {href:base+'/reconciliation',label:'Recorded payments'},
     ]},
+    { label:'Merchandise', items:[
+      route==='super-admin' && {href:base+'/merchandise',label:'Store overview'},
+      route==='super-admin' && {href:base+'/merchandise?view=products',label:'Products & inventory'},
+      route==='super-admin' && {href:base+'/merchandise?view=orders',label:'Customer orders'},
+      route==='super-admin' && {href:base+'/merchandise?view=settings',label:'Shipping & settings'},
+    ]},
     { label:'Education', items:[
       programmes && {href:base+'/programmes',label:'Programmes'},
       classes && {href:base+'/classes',label:'Classes & lessons'},
@@ -146,3 +152,4 @@ export default async function DashboardLayout({children, params}: {
     </div>
   </div>;
 }
+
