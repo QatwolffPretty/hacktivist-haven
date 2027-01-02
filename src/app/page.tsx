@@ -1,3 +1,4 @@
+import { origin, structuredData, webMcpScript } from '@/lib/agent-ready';
 import { FounderIntro } from '@/components/leadership';
 import { publishedProfile } from '@/lib/leadership/data';
 import Link from 'next/link';
@@ -28,6 +29,7 @@ function PayButton({programme,kind,label,session,full=false}:{programme:string;k
 }
 const programmeByName:Record<string,string>={'Adult':'adult','IT Student':'student','Kids':'kids','Breaking Barriers: Women in Cybersecurity 2027':'special-breaking-barriers-2027'};
 export const dynamic = 'force-dynamic';
+export const metadata = { alternates: { canonical: origin + '/' } };
 const processSteps = [
   ['SELECT A TRACK','Choose a monthly programme, a trial session or an eligible one-time adult class.'],
   ['JOIN LIVE','Meet your instructor in a structured session. No passive video-only learning.'],
@@ -81,7 +83,7 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const dateLabel = (date:string) => new Intl.DateTimeFormat('en-MY',{timeZone:'UTC',dateStyle:'long'}).format(new Date(date+'T00:00:00Z'));
  const priceNotice = catalogue.mode === 'live' ? 'Pay securely with Stripe, then register using the same email. Monthly prices cover one month; trials cover one session.' : catalogue.mode === 'reference' ? 'Initial reference catalogue · not live pricing. Confirm fees and availability by enquiry.' : 'Live pricing is temporarily unavailable. Contact us to confirm fees.';
- return <>{fx.needsZone&&<script dangerouslySetInnerHTML={{__html:timezoneCaptureScript}}/>}<Header preview={preview}/><main id="main-content">
+ return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structuredData).replace(/</g,'\\u003c')}}/><script dangerouslySetInnerHTML={{__html:webMcpScript.replace(/</g,'\\u003c')}}/>{fx.needsZone&&<script dangerouslySetInnerHTML={{__html:timezoneCaptureScript}}/>}<Header preview={preview}/><main id="main-content">
    {query.notice==='unavailable'&&<section className="wrap"><p role="alert">Stripe checkout is temporarily unavailable. No payment has been requested.</p></section>}{query.notice==='cancelled'&&<section className="wrap"><p role="status">Checkout cancelled.</p></section>}
    <section className="hero grid-bg" id="home"><div className="wrap hero-layout">
      <div className="hero-copy"><p className="eyebrow">{'// HACKTIVIST HAVEN / CYBER EDUCATION'}</p><h1>CYBER EDUCATION.<br/>REAL<br/>ENVIRONMENTS.<br/><span className="outline">PRACTICAL<br/>KNOWLEDGE.</span></h1>
@@ -126,8 +128,9 @@ export default async function Home({searchParams}:{searchParams:Promise<{view?:s
    <section id="faq" className="grid-bg"><div className="wrap section faq"><p className="eyebrow">06 / FAQ</p>{faqs.map(([q,a],i)=><details key={q} open={i===0}><summary>{q}<span aria-hidden="true"/></summary><p>{a}</p></details>)}</div></section>
    <section className="enrol-banner"><div className="wrap enrol-inner"><div><p className="eyebrow">ENROLMENT / ENQUIRIES</p><h2>KNOWLEDGE IS<br/>AN OPERATIONAL ADVANTAGE.</h2></div><a className="btn dark" href="#programmes">BEGIN ENROLMENT ↗</a></div></section>
    {preview&&<section className="preview-links wrap"><p className="eyebrow">DEVELOPMENT REVIEW / SYNTHETIC EMPTY STATES</p><div>{['admin','student','tutor','guardian','super-admin'].map(role=><Link className="btn secondary" key={role} href={'/preview/'+role}>{role.replace('-',' ').toUpperCase()} →</Link>)}</div></section>}
- </main><Footer/></>;
+ <nav aria-label="About and contact" className="wrap" style={{display:"flex",gap:"1.25rem",flexWrap:"wrap",paddingBlock:"1rem"}}><Link href="/about">About Hacktivist Haven</Link><Link href="/contact">Contact</Link></nav></main><Footer/></>;
 }
+
 
 
 
