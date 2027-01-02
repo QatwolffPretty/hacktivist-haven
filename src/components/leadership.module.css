@@ -20,3 +20,8 @@
 .credentials{margin:0 0 24px}.credentials>div{border-bottom:1px solid var(--line);padding:18px 0}.credentials dt{font-weight:600;color:#eee}.credentials dd{margin:5px 0;color:#aaa}.credentials summary{cursor:pointer;color:#eee;text-decoration:underline;text-underline-offset:4px}
 .editorial .note{font-size:.85rem;color:#aaa}.initiative{padding:18px 0;border-bottom:1px solid var(--line)}.initiative h3{font-size:1.2rem;margin-bottom:10px}.initiative .status{font-size:.75rem;color:#f77;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}.initiative p:last-child{margin-bottom:0}
 @media(max-width:760px){.hero,.article .hero{grid-template-columns:1fr}.portrait{max-width:360px}.article{width:calc(100% - 36px)}.article .portrait{width:min(100%,300px);justify-self:center}.article .hero{gap:24px}.editorial{margin-top:24px}}
+
+/* Homepage portrait only: keep the full biography layout unchanged. */
+.home .hero{grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:center;gap:clamp(28px,5vw,72px)}
+.home .portrait{width:100%;max-width:340px}
+@media(max-width:760px){.home .hero{grid-template-columns:1fr;gap:24px}.home .portrait{max-width:280px;justify-self:center}}
