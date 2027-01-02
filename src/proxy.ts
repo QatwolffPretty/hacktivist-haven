@@ -1,9 +1,12 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { authConfig } from '@/lib/auth/config';
+import { agentResponse } from '@/lib/agent-ready';
 import type { Database } from '@/lib/supabase/database.types';
 
 export async function proxy(request: NextRequest) {
+  const discovery = await agentResponse(request, request.nextUrl.pathname);
+  if (discovery) return discovery;
   let response = NextResponse.next({ request });
   const config = authConfig();
 
@@ -27,6 +30,10 @@ export async function proxy(request: NextRequest) {
       'nosniff'
     );
     response.headers.set('X-Frame-Options', 'DENY');
+    if (request.nextUrl.pathname === '/') {
+      const vary = response.headers.get('Vary');
+      if (!vary?.toLowerCase().split(',').some(v => v.trim() === 'accept')) response.headers.append('Vary', 'Accept');
+    }
   };
 
   if (
@@ -93,6 +100,14 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/about',
+    '/contact',
+    '/llms.txt',
+    '/index.md',
+    '/.well-known/mcp/server-card.json',
+    '/mcp',
     '/login',
     '/register',
     '/forgot-password',
@@ -101,3 +116,4 @@ export const config = {
     '/dashboard/:path*',
   ],
 };
+
